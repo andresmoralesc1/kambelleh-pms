@@ -130,6 +130,7 @@ export const updateChatConversation = (id, data) => api.patch(`/chat/conversatio
 export const triggerChatAgentReply = (id) => api.post(`/chat/conversations/${id}/agent-reply`);
 export const getChatIntegrations = () => api.get('/chat/integrations');
 export const updateChatIntegrations = (data) => api.put('/chat/integrations', data);
+export const sendAgentCommand = (message, history = []) => api.post('/chat/agent-command', { message, history });
 
 // Cancellation Policies
 export const getCancellationPolicies = () => api.get('/cancellation-policies');

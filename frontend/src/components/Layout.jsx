@@ -10,6 +10,7 @@ import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useDashboardStats, useSettings } from '../hooks/useQueries';
 import LanguageSwitcher from './LanguageSwitcher';
+import WebChatWidget from './WebChatWidget';
 
 export default function Layout() {
   const { user, logout } = useAuth();
@@ -312,6 +313,7 @@ export default function Layout() {
             <Outlet />
           </main>
         </div>
+        <WebChatWidget propertyName={brandName} />
       </div>
     </MotionConfig>
   );

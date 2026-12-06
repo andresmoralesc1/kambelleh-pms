@@ -2,6 +2,7 @@ import express from 'express';
 import axios from 'axios';
 import prisma from '../config/database.js';
 import { authenticate, authorize } from '../middleware/auth.js';
+import { runPmsAgent } from '../services/pmsAgent.js';
 
 const router = express.Router();
 export const chatWebhookRouter = express.Router();
@@ -214,6 +215,26 @@ export async function ingestInboundMessage(req, {
 
 // ================== AUTHENTICATED STAFF ROUTES ==================
 
+// POST /api/chat/agent-command (Natural language platform control for Staff/Admin)
+router.post('/agent-command', authenticate, authorize('ADMIN', 'MANAGER', 'RECEPCIONIST'), async (req, res, next) => {
+  try {
+    const { message, history } = req.body || {};
+    if (!message || !String(message).trim()) {
+      return res.status(400).json({ error: 'El comando no puede estar vacío' });
+    }
+    const io = req.app?.get('io');
+    const result = await runPmsAgent({
+      message: String(message).trim(),
+      history: Array.isArray(history) ? history : [],
+      user: req.user,
+      io,
+    });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
 // GET /api/chat/conversations
 router.get('/conversations', authenticate, authorize('ADMIN', 'MANAGER', 'RECEPCIONIST'), async (req, res, next) => {
   try {
@@ -284,6 +305,26 @@ router.post('/conversations', authenticate, authorize('ADMIN', 'MANAGER', 'RECEP
     }
 
     res.status(201).json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/chat/agent-command (Natural language platform control for Staff/Admin)
+router.post('/agent-command', authenticate, authorize('ADMIN', 'MANAGER', 'RECEPCIONIST'), async (req, res, next) => {
+  try {
+    const { message, history } = req.body || {};
+    if (!message || !String(message).trim()) {
+      return res.status(400).json({ error: 'El comando no puede estar vacío' });
+    }
+    const io = req.app?.get('io');
+    const result = await runPmsAgent({
+      message: String(message).trim(),
+      history: Array.isArray(history) ? history : [],
+      user: req.user,
+      io,
+    });
+    res.json(result);
   } catch (err) {
     next(err);
   }
