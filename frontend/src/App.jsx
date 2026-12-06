@@ -26,6 +26,7 @@ const BookingPage     = lazy(() => import('./pages/BookingPage'));
 const GuestPortal     = lazy(() => import('./pages/GuestPortal'));
 const GuestDashboard = lazy(() => import('./pages/GuestDashboard'));
 const Chat            = lazy(() => import('./pages/Chat'));
+const LegalPage       = lazy(() => import('./pages/LegalPage'));
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30000, retry: 1 } } });
 
@@ -71,6 +72,10 @@ export default function App() {
                   <Route path="/login" element={<Login />} />
                   <Route path="/booking" element={<BookingPage />} />
                   <Route path="/guest-portal" element={<GuestPortal />} />
+                  <Route path="/privacidad" element={<Suspense fallback={<PageLoader />}><LegalPage docType="privacy" /></Suspense>} />
+                  <Route path="/terminos" element={<Suspense fallback={<PageLoader />}><LegalPage docType="terms" /></Suspense>} />
+                  <Route path="/cookies" element={<Suspense fallback={<PageLoader />}><LegalPage docType="cookies" /></Suspense>} />
+                  <Route path="/aviso-legal" element={<Suspense fallback={<PageLoader />}><LegalPage docType="notice" /></Suspense>} />
                   <Route path="/guest-dashboard" element={<GuestRoute><GuestDashboard /></GuestRoute>} />
                   <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
                     <Route path="/dashboard" element={<ErrorBoundary><Dashboard /></ErrorBoundary>} />

@@ -25,7 +25,7 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     const isRefreshCall = error.config?.url?.endsWith('/auth/refresh');
-    const publicPaths = ['/', '/login', '/booking', '/guest-portal'];
+    const publicPaths = ['/', '/login', '/booking', '/guest-portal', '/privacidad', '/terminos', '/cookies', '/aviso-legal'];
     if (error.response?.status === 401 && !isRefreshCall) {
       if (!publicPaths.includes(window.location.pathname)) {
         window.location.href = '/login?expired=1';

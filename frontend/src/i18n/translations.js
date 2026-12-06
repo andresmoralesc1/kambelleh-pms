@@ -869,6 +869,103 @@ export const translations = {
       },
       footerTagline: 'Gestión hotelera abierta para Latinoamérica',
     },
+    legal: {
+      backHome: 'Volver al inicio',
+      lastUpdated: 'Última actualización: Diciembre 2026',
+      contactTitle: 'Contacto legal',
+      links: {
+        privacy: 'Política de Privacidad',
+        terms: 'Términos y Condiciones',
+        cookies: 'Política de Cookies',
+        notice: 'Aviso Legal',
+      },
+      docs: {
+        privacy: {
+          badge: 'Protección de Datos',
+          title: 'Política de Privacidad',
+          intro: 'En {property} ({address}) valoramos tu privacidad y protegemos tus datos personales conforme a la normativa aplicable de protección de datos (incluyendo la Ley 1581 de 2012 de Colombia y estándares internacionales).',
+          sections: [
+            {
+              heading: '1. Datos que recopilamos',
+              body: 'Recopilamos únicamente los datos necesarios para gestionar reservas, check-in, estadía y atención al huésped: nombre completo, correo electrónico, teléfono, documento de identidad, nacionalidad, fechas de estadía y mensajes enviados a través de nuestros canales de atención.',
+            },
+            {
+              heading: '2. Finalidad del tratamiento',
+              body: 'Tus datos se utilizan exclusivamente para confirmar reservas, coordinar el servicio de hospedaje y limpieza, cumplir obligaciones legales y tributarias de registro hotelero, y responder consultas en el chat web o canales conectados.',
+            },
+            {
+              heading: '3. Conservación y seguridad',
+              body: 'La información se almacena con cifrado en tránsito (HTTPS), contraseñas protegidas mediante hash seguro y cookies de sesión httpOnly. No vendemos ni cedemos datos personales a terceros ajenos a la operación del alojamiento.',
+            },
+            {
+              heading: '4. Derechos del titular',
+              body: 'Puedes solicitar el acceso, actualización, rectificación o eliminación de tus datos personales escribiendo a {email} o comunicándote al {phone}.',
+            },
+          ],
+        },
+        terms: {
+          badge: 'Condiciones de Servicio',
+          title: 'Términos y Condiciones',
+          intro: 'Al realizar una reserva o utilizar los portales digitales de {property}, aceptas los siguientes términos de uso y estadía.',
+          sections: [
+            {
+              heading: '1. Reservas y horarios',
+              body: 'Las reservas directas están sujetas a disponibilidad en tiempo real. El horario estándar de check-in es a partir de las {checkIn} y el check-out debe realizarse antes de las {checkOut}, salvo acuerdo previo con recepción.',
+            },
+            {
+              heading: '2. Tarifas, moneda y depósitos',
+              body: 'Las tarifas mostradas se expresan en {currency}. La propiedad puede requerir un depósito anticipado para garantizar la reserva según la tarifa o temporada seleccionada.',
+            },
+            {
+              heading: '3. Política de cancelación',
+              body: 'Las modificaciones o cancelaciones se rigen por la política vigente de la propiedad ({policy}) o por las condiciones específicas de la tarifa elegida al momento de reservar.',
+            },
+            {
+              heading: '4. Uso responsable y convivencia',
+              body: 'Los huéspedes se comprometen a respetar las normas internas del establecimiento, las instalaciones y el descanso de otros visitantes durante toda su estadía.',
+            },
+          ],
+        },
+        cookies: {
+          badge: 'Transparencia Digital',
+          title: 'Política de Cookies',
+          intro: 'En {property} utilizamos cookies y almacenamiento local estrictamente necesarios para el funcionamiento seguro de la plataforma.',
+          sections: [
+            {
+              heading: '1. Cookies técnicas y de sesión',
+              body: 'Usamos cookies httpOnly (accessToken y refreshToken) para mantener segura la sesión de huéspedes y personal autorizado, así como protección CSRF contra solicitudes no autorizadas.',
+            },
+            {
+              heading: '2. Preferencias de interfaz',
+              body: 'Guardamos en el almacenamiento local de tu navegador tu preferencia de idioma (ES/EN/PT), modo claro/oscuro y el identificador anónimo de tu sesión del chat web para conservar el hilo de atención.',
+            },
+            {
+              heading: '3. Control desde tu navegador',
+              body: 'No utilizamos cookies publicitarias ni de rastreo invasivo de terceros. Puedes eliminar o bloquear cookies desde la configuración de tu navegador en cualquier momento.',
+            },
+          ],
+        },
+        notice: {
+          badge: 'Información Corporativa',
+          title: 'Aviso Legal',
+          intro: 'Información identificativa del titular y operador del portal web y sistema de gestión hotelera de {property}.',
+          sections: [
+            {
+              heading: '1. Titular de la propiedad',
+              body: 'Operado por {property}, con domicilio en {address}. Correo de contacto: {email} · Teléfono: {phone}.',
+            },
+            {
+              heading: '2. Propiedad intelectual',
+              body: 'El diseño de la interfaz, textos, marca, logotipo y recursos gráficos del portal pertenecen a sus respectivos titulares o se usan bajo licencia válida.',
+            },
+            {
+              heading: '3. Responsabilidad',
+              body: 'Procuramos mantener la disponibilidad continua del motor de reservas y portal de huéspedes, sin perjuicio de mantenimientos programados o interrupciones ajenas al servicio.',
+            },
+          ],
+        },
+      },
+    },
   },
 
   en: {
@@ -1735,6 +1832,103 @@ export const translations = {
       },
       footerTagline: 'Open hospitality management for Latin America',
     },
+    legal: {
+      backHome: 'Back to home',
+      lastUpdated: 'Last updated: December 2026',
+      contactTitle: 'Legal contact',
+      links: {
+        privacy: 'Privacy Policy',
+        terms: 'Terms & Conditions',
+        cookies: 'Cookie Policy',
+        notice: 'Legal Notice',
+      },
+      docs: {
+        privacy: {
+          badge: 'Data Protection',
+          title: 'Privacy Policy',
+          intro: 'At {property} ({address}), we respect your privacy and protect your personal data in accordance with applicable data protection laws (including Colombian Law 1581 of 2012 and international GDPR principles).',
+          sections: [
+            {
+              heading: '1. Data we collect',
+              body: 'We collect only the information required to manage bookings, check-in, stays, and guest support: full name, email address, phone number, ID document, nationality, stay dates, and messages sent through our support channels.',
+            },
+            {
+              heading: '2. Purpose of processing',
+              body: 'Your data is used solely to confirm reservations, coordinate lodging and housekeeping, comply with statutory hospitality registration obligations, and answer inquiries via web chat or connected messaging channels.',
+            },
+            {
+              heading: '3. Retention and security',
+              body: 'Data is transmitted over encrypted HTTPS, passwords are stored with strong hashing, and sessions use httpOnly cookies. We never sell or share personal data with unrelated third parties.',
+            },
+            {
+              heading: '4. Your rights',
+              body: 'You may request access, correction, update, or deletion of your personal data by writing to {email} or calling {phone}.',
+            },
+          ],
+        },
+        terms: {
+          badge: 'Terms of Service',
+          title: 'Terms & Conditions',
+          intro: 'By making a reservation or using the digital portals of {property}, you agree to the following stay and usage terms.',
+          sections: [
+            {
+              heading: '1. Bookings and schedules',
+              body: 'Direct bookings are subject to live availability. Standard check-in starts at {checkIn} and check-out is before {checkOut}, unless otherwise arranged with front desk.',
+            },
+            {
+              heading: '2. Rates, currency & deposits',
+              body: 'Displayed rates are quoted in {currency}. An advance deposit may be required to guarantee your booking depending on the selected rate or season.',
+            },
+            {
+              heading: '3. Cancellation policy',
+              body: 'Modifications or cancellations follow the property policy ({policy}) or the specific rate rules confirmed during booking.',
+            },
+            {
+              heading: '4. Property conduct',
+              body: 'Guests agree to respect house rules, property facilities, and the quiet enjoyment of fellow guests throughout their stay.',
+            },
+          ],
+        },
+        cookies: {
+          badge: 'Digital Transparency',
+          title: 'Cookie Policy',
+          intro: 'At {property}, we use cookies and local storage strictly necessary for the secure operation of the platform.',
+          sections: [
+            {
+              heading: '1. Essential session cookies',
+              body: 'We use httpOnly cookies (accessToken and refreshToken) to keep guest and staff sessions secure, alongside CSRF protection against unauthorized requests.',
+            },
+            {
+              heading: '2. Interface preferences',
+              body: 'Your browser stores your language choice (ES/EN/PT), light/dark theme, and an anonymous web chat session ID so your conversation remains continuous.',
+            },
+            {
+              heading: '3. Browser controls',
+              body: 'We do not use invasive third-party advertising trackers. You may clear or block cookies in your browser settings at any time.',
+            },
+          ],
+        },
+        notice: {
+          badge: 'Corporate Information',
+          title: 'Legal Notice',
+          intro: 'Identifying information for the operator of the website and hospitality management portal of {property}.',
+          sections: [
+            {
+              heading: '1. Property operator',
+              body: 'Operated by {property}, located at {address}. Contact email: {email} · Phone: {phone}.',
+            },
+            {
+              heading: '2. Intellectual property',
+              body: 'Interface design, copy, brand marks, and graphic assets belong to their respective owners or are used under valid license.',
+            },
+            {
+              heading: '3. Liability',
+              body: 'We strive to maintain continuous availability of the booking engine and guest portal, subject to scheduled maintenance or external network interruptions.',
+            },
+          ],
+        },
+      },
+    },
   },
 
   pt: {
@@ -2600,6 +2794,103 @@ export const translations = {
         },
       },
       footerTagline: 'Gestão hoteleira aberta para a América Latina',
+    },
+    legal: {
+      backHome: 'Voltar ao início',
+      lastUpdated: 'Última atualização: Dezembro de 2026',
+      contactTitle: 'Contato legal',
+      links: {
+        privacy: 'Política de Privacidade',
+        terms: 'Termos e Condições',
+        cookies: 'Política de Cookies',
+        notice: 'Aviso Legal',
+      },
+      docs: {
+        privacy: {
+          badge: 'Proteção de Dados',
+          title: 'Política de Privacidade',
+          intro: 'Na {property} ({address}), valorizamos sua privacidade e protegemos seus dados pessoais conforme a legislação aplicável de proteção de dados (incluindo a Lei 1581 de 2012 da Colômbia e princípios da LGPD/GDPR).',
+          sections: [
+            {
+              heading: '1. Dados que coletamos',
+              body: 'Coletamos apenas os dados necessários para gerenciar reservas, check-in, estadia e atendimento ao hóspede: nome completo, e-mail, telefone, documento de identidade, nacionalidade, datas e mensagens enviadas pelos nossos canais.',
+            },
+            {
+              heading: '2. Finalidade do tratamento',
+              body: 'Seus dados são utilizados exclusivamente para confirmar reservas, coordenar hospedagem e governança, cumprir obrigações legais de registro hoteleiro e responder consultas no chat web ou canais conectados.',
+            },
+            {
+              heading: '3. Armazenamento e segurança',
+              body: 'As informações trafegam via HTTPS criptografado, senhas usam hash seguro e sessões utilizam cookies httpOnly. Não vendemos nem compartilhamos dados com terceiros alheios à operação.',
+            },
+            {
+              heading: '4. Seus direitos',
+              body: 'Você pode solicitar acesso, correção, atualização ou exclusão dos seus dados escrevendo para {email} ou ligando para {phone}.',
+            },
+          ],
+        },
+        terms: {
+          badge: 'Termos de Serviço',
+          title: 'Termos e Condições',
+          intro: 'Ao realizar uma reserva ou utilizar os portais digitais da {property}, você concorda com os seguintes termos de uso e estadia.',
+          sections: [
+            {
+              heading: '1. Reservas e horários',
+              body: 'As reservas diretas estão sujeitas à disponibilidade em tempo real. O check-in padrão ocorre a partir das {checkIn} e o check-out até as {checkOut}, salvo acordo prévio com a recepção.',
+            },
+            {
+              heading: '2. Tarifas, moeda e depósitos',
+              body: 'As tarifas são exibidas em {currency}. Um depósito antecipado pode ser solicitado para garantir a reserva conforme a tarifa ou temporada.',
+            },
+            {
+              heading: '3. Política de cancelamento',
+              body: 'Alterações ou cancelamentos seguem a política vigente da propriedade ({policy}) ou as regras específicas da tarifa selecionada.',
+            },
+            {
+              heading: '4. Conduta na hospedagem',
+              body: 'Os hóspedes comprometem-se a respeitar as normas internas, as instalações e o descanso dos demais visitantes durante toda a estadia.',
+            },
+          ],
+        },
+        cookies: {
+          badge: 'Transparência Digital',
+          title: 'Política de Cookies',
+          intro: 'Na {property}, utilizamos cookies e armazenamento local estritamente necessários para o funcionamento seguro da plataforma.',
+          sections: [
+            {
+              heading: '1. Cookies essenciais de sessão',
+              body: 'Usamos cookies httpOnly (accessToken e refreshToken) para manter seguras as sessões de hóspedes e equipe, além de proteção CSRF.',
+            },
+            {
+              heading: '2. Preferências de interface',
+              body: 'Armazenamos no navegador sua preferência de idioma (ES/EN/PT), tema claro/escuro e um identificador anônimo da sessão do chat web.',
+            },
+            {
+              heading: '3. Controle no navegador',
+              body: 'Não usamos rastreadores publicitários de terceiros. Você pode limpar ou bloquear cookies nas configurações do seu navegador a qualquer momento.',
+            },
+          ],
+        },
+        notice: {
+          badge: 'Informações Corporativas',
+          title: 'Aviso Legal',
+          intro: 'Informações identificativas da operadora do site e portal de gestão hoteleira da {property}.',
+          sections: [
+            {
+              heading: '1. Operadora da propriedade',
+              body: 'Operado por {property}, com endereço em {address}. E-mail de contato: {email} · Telefone: {phone}.',
+            },
+            {
+              heading: '2. Propriedade intelectual',
+              body: 'Design da interface, textos, marca e recursos gráficos pertencem aos seus respectivos titulares ou são usados sob licença válida.',
+            },
+            {
+              heading: '3. Responsabilidade',
+              body: 'Buscamos manter a disponibilidade contínua do motor de reservas e portal do hóspede, ressalvadas manutenções programadas ou falhas externas.',
+            },
+          ],
+        },
+      },
     },
   },
 };

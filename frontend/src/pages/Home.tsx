@@ -442,52 +442,84 @@ export default function Home() {
 
       {/* 6. Footer */}
       <footer className="border-t border-emerald-900/10 bg-transparent px-5 py-10 pb-24 dark:border-emerald-500/20 sm:px-8 sm:pb-10">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-b from-emerald-600 to-emerald-900 text-[#eef6f1] shadow-sm">
-              <Palmtree className="h-5 w-5" />
-            </span>
-            <div>
-              <p className="font-bold text-emerald-950 dark:text-emerald-50">
-                {t("common.brand")} PMS
-              </p>
-              <p className="text-xs text-emerald-800/70 dark:text-emerald-200/70">
-                {t("home.footerTagline")}
-              </p>
+        <div className="mx-auto max-w-7xl space-y-6">
+          <div className="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-b from-emerald-600 to-emerald-900 text-[#eef6f1] shadow-sm">
+                <Palmtree className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="font-bold text-emerald-950 dark:text-emerald-50">
+                  {propertyName} PMS
+                </p>
+                <p className="text-xs text-emerald-800/70 dark:text-emerald-200/70">
+                  {t("home.footerTagline")}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-emerald-900/75 dark:text-emerald-100/75 sm:gap-4">
+              <a
+                href="#programa"
+                className="inline-flex min-h-[40px] items-center px-2 hover:text-emerald-950 dark:hover:text-white"
+              >
+                {t("home.nav.program")}
+              </a>
+              <a
+                href="#modulos"
+                className="inline-flex min-h-[40px] items-center px-2 hover:text-emerald-950 dark:hover:text-white"
+              >
+                {t("home.nav.modules")}
+              </a>
+              <Link
+                to="/booking"
+                className="inline-flex min-h-[40px] items-center px-2 hover:text-emerald-950 dark:hover:text-white"
+              >
+                {t("home.nav.book")}
+              </Link>
+              <Link
+                to="/guest-portal"
+                className="inline-flex min-h-[40px] items-center px-2 hover:text-emerald-950 dark:hover:text-white"
+              >
+                {t("home.portals.guest.title")}
+              </Link>
+              <Link
+                to={user ? "/dashboard" : "/login"}
+                className="km-btn-primary min-h-[40px] py-2 text-xs"
+              >
+                {user ? t("home.nav.dashboard") : t("home.nav.login")}
+              </Link>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-emerald-900/75 dark:text-emerald-100/75 sm:gap-4">
-            <a
-              href="#programa"
-              className="inline-flex min-h-[40px] items-center px-2 hover:text-emerald-950 dark:hover:text-white"
-            >
-              {t("home.nav.program")}
-            </a>
-            <a
-              href="#modulos"
-              className="inline-flex min-h-[40px] items-center px-2 hover:text-emerald-950 dark:hover:text-white"
-            >
-              {t("home.nav.modules")}
-            </a>
-            <Link
-              to="/booking"
-              className="inline-flex min-h-[40px] items-center px-2 hover:text-emerald-950 dark:hover:text-white"
-            >
-              {t("home.nav.book")}
-            </Link>
-            <Link
-              to="/guest-portal"
-              className="inline-flex min-h-[40px] items-center px-2 hover:text-emerald-950 dark:hover:text-white"
-            >
-              {t("home.portals.guest.title")}
-            </Link>
-            <Link
-              to={user ? "/dashboard" : "/login"}
-              className="km-btn-primary min-h-[40px] py-2 text-xs"
-            >
-              {user ? t("home.nav.dashboard") : t("home.nav.login")}
-            </Link>
+          <div className="flex flex-col items-start justify-between gap-3 border-t border-emerald-900/10 pt-5 text-xs text-emerald-800/70 dark:border-emerald-500/15 dark:text-emerald-200/70 sm:flex-row sm:items-center">
+            <p>© {new Date().getFullYear()} {propertyName} PMS</p>
+            <nav aria-label="Legal" className="flex flex-wrap items-center gap-1 sm:gap-3">
+              <Link
+                to="/privacidad"
+                className="inline-flex min-h-[40px] items-center px-2 hover:text-emerald-950 dark:hover:text-white"
+              >
+                {t("legal.links.privacy")}
+              </Link>
+              <Link
+                to="/terminos"
+                className="inline-flex min-h-[40px] items-center px-2 hover:text-emerald-950 dark:hover:text-white"
+              >
+                {t("legal.links.terms")}
+              </Link>
+              <Link
+                to="/cookies"
+                className="inline-flex min-h-[40px] items-center px-2 hover:text-emerald-950 dark:hover:text-white"
+              >
+                {t("legal.links.cookies")}
+              </Link>
+              <Link
+                to="/aviso-legal"
+                className="inline-flex min-h-[40px] items-center px-2 hover:text-emerald-950 dark:hover:text-white"
+              >
+                {t("legal.links.notice")}
+              </Link>
+            </nav>
           </div>
         </div>
       </footer>
