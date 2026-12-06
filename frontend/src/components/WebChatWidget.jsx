@@ -8,9 +8,10 @@ import CoconutBotLogo from './CoconutBotLogo';
 const STAFF_ROLES = new Set(['ADMIN', 'MANAGER', 'RECEPCIONIST']);
 
 const QUICK_COMMANDS = [
+  '¿Quién viene hoy?',
   'Resumen del hotel',
   'Listar habitaciones',
-  'Cambia check-in a 15:00',
+  '¿Qué hay que limpiar?',
 ];
 
 const CLEANING_DOT = {
@@ -120,6 +121,31 @@ function AgentCards({ cards }) {
                   </div>
                   <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold tabular-nums text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200">
                     ${Number(r.price || 0).toLocaleString()}
+                  </span>
+                </div>
+              ))}
+            </div>
+          );
+        }
+
+        if (card.type === 'reservations') {
+          return (
+            <div
+              key={idx}
+              className="divide-y divide-emerald-950/10 rounded-2xl border border-emerald-950/10 bg-white/85 shadow-sm dark:divide-emerald-500/15 dark:border-emerald-500/20 dark:bg-emerald-950/70"
+            >
+              {card.items?.map((r) => (
+                <div key={r.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-emerald-950 dark:text-emerald-50">
+                      {r.guest}
+                    </p>
+                    <p className="truncate text-[10px] text-emerald-800/70 dark:text-emerald-200/70">
+                      {r.room} · {r.date}
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-emerald-100/80 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200">
+                    {r.status}
                   </span>
                 </div>
               ))}

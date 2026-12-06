@@ -41,13 +41,47 @@ async function getSettingsMap() {
   return map;
 }
 
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite';
+
+function checkGuestQuickReply(text, ctx) {
+  const lower = (text || '').trim().toLowerCase();
+  if (!lower) return null;
+
+  // 1. Thanks / closing
+  if (/^(muchas gracias|mil gracias|gracias|ok gracias|dale gracias|thank you|thanks|obrigad[oa])[!.\s]*$/.test(lower)) {
+    return `¡Con todo el gusto, ${ctx.contactName}! En ${ctx.propertyName} quedamos muy atentos a cualquier otra consulta.`;
+  }
+
+  // 2. Simple greeting
+  if (/^(hola|buenas|buenos d[ií]as|buenas tardes|buenas noches|hi|hello|hey|oi|ol[aá])[!.\s]*$/.test(lower)) {
+    return `¡Hola ${ctx.contactName}! Soy Coco, el asistente de ${ctx.propertyName}${ctx.address ? ` (${ctx.address})` : ''}. Check-in ${ctx.checkIn} · Check-out ${ctx.checkOut}. ¿En qué te ayudamos hoy?`;
+  }
+
+  // 3. Check-in / Check-out times
+  if (/(check-?in|check-?out|hora de entrada|hora de salida|a qu[eé] hora)/.test(lower)) {
+    return `En ${ctx.propertyName} el check-in es desde las **${ctx.checkIn}** y el check-out hasta las **${ctx.checkOut}**. ¿A qué hora estimas llegar?`;
+  }
+
+  // 4. Location / directions
+  if (/(ubicaci[oó]n|direcci[oó]n|d[oó]nde quedan|c[oó]mo llegar|address|where are you)/.test(lower)) {
+    return `Estamos ubicados en **${ctx.address || ctx.propertyName}**. Escríbenos desde dónde viajas y te orientamos con el trayecto.`;
+  }
+
+  // 5. Cancellation policy
+  if (/(pol[ií]tica de cancelaci[oó]n|reembolso|puedo cancelar|cancellation policy)/.test(lower)) {
+    return `Nuestra política de cancelación en ${ctx.propertyName} es: **${ctx.policy}**.`;
+  }
+
+  return null;
+}
+
 export async function generateAgentReply(conversation, latestGuestText) {
   const [settings, rooms] = await Promise.all([
     getSettingsMap(),
     prisma.room.findMany({
       select: { name: true, type: true, pricePerNight: true, capacity: true },
       orderBy: { pricePerNight: 'asc' },
-      take: 6,
+      take: 8,
     }),
   ]);
 
@@ -55,7 +89,7 @@ export async function generateAgentReply(conversation, latestGuestText) {
   const address = settings.property_address || '';
   const checkIn = settings.check_in_time || '14:00';
   const checkOut = settings.check_out_time || '10:00';
-  const currency = settings.currency || 'ARS';
+  const currency = settings.currency || 'COP';
   const services = settings.services_included || 'WiFi';
   const policy = settings.cancellation_policy || 'Flexible';
   const customPrompt = settings.chat_agent_prompt || '';
@@ -64,24 +98,64 @@ export async function generateAgentReply(conversation, latestGuestText) {
     ? rooms.map((r) => `${r.name} (${r.type}, cap. ${r.capacity}, ${currency} ${r.pricePerNight}/noche)`).join('; ')
     : 'habitaciones disponibles';
 
+  // Layer 1: Deterministic fast-path quick reply (0ms)
+  const quick = checkGuestQuickReply(latestGuestText, {
+    propertyName,
+    address,
+    checkIn,
+    checkOut,
+    currency,
+    services,
+    policy,
+    roomSummary,
+    contactName: conversation.contactName,
+    channel: conversation.channel,
+  });
+  if (quick) return quick;
+
+  const history = await prisma.chatMessage.findMany({
+    where: { conversationId: conversation.id },
+    orderBy: { createdAt: 'desc' },
+    take: 8,
+  });
+
+  const systemPrompt =
+    `Eres Coco, el asistente virtual de ${propertyName}${address ? ` (${address})` : ''}. ` +
+    `Canal: ${conversation.channel}. Check-in: ${checkIn}, Check-out: ${checkOut}. ` +
+    `Moneda: ${currency}. Servicios: ${services}. Política de cancelación: ${policy}. ` +
+    `Habitaciones: ${roomSummary}. ${customPrompt} ` +
+    `Responde de forma cálida, breve y útil en el idioma del huésped.`;
+
+  // Layer 2: Google Gemini API takeover
+  if (process.env.GEMINI_API_KEY) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${process.env.GEMINI_API_KEY}`;
+      const contents = history.reverse().map((m) => ({
+        role: m.senderType === 'GUEST' ? 'user' : 'model',
+        parts: [{ text: m.content }],
+      }));
+      const resp = await axios.post(
+        url,
+        {
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents,
+          generationConfig: { temperature: 0.4, maxOutputTokens: 280 },
+        },
+        { timeout: 12000 }
+      );
+      const geminiText = resp.data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
+      if (geminiText) return geminiText;
+    } catch (err) {
+      console.error('Gemini chat agent fallback:', err.response?.data || err.message);
+    }
+  }
+
+  // Layer 3: OpenAI fallback if configured
   if (process.env.OPENAI_API_KEY) {
     try {
-      const history = await prisma.chatMessage.findMany({
-        where: { conversationId: conversation.id },
-        orderBy: { createdAt: 'desc' },
-        take: 8,
-      });
       const messages = [
-        {
-          role: 'system',
-          content:
-            `Eres el asistente virtual de ${propertyName}${address ? ` (${address})` : ''}. ` +
-            `Canal: ${conversation.channel}. Check-in: ${checkIn}, Check-out: ${checkOut}. ` +
-            `Moneda: ${currency}. Servicios: ${services}. Política de cancelación: ${policy}. ` +
-            `Habitaciones: ${roomSummary}. ${customPrompt} ` +
-            `Responde de forma amable, breve y útil en el idioma del huésped.`,
-        },
-        ...history.reverse().map((m) => ({
+        { role: 'system', content: systemPrompt },
+        ...history.slice().reverse().map((m) => ({
           role: m.senderType === 'GUEST' ? 'user' : 'assistant',
           content: m.content,
         })),
@@ -101,22 +175,13 @@ export async function generateAgentReply(conversation, latestGuestText) {
     }
   }
 
-  // Context-aware local hospitality fallback using live DB settings & rooms
+  // Layer 4: Context-aware local fallback
   const text = (latestGuestText || '').toLowerCase();
-  if (/check-?in|hora|llegad|entrad|salid|check-?out/.test(text)) {
-    return `¡Hola ${conversation.contactName}! En ${propertyName} el check-in es desde las ${checkIn} y el check-out hasta las ${checkOut}. ¿A qué hora planeas llegar?`;
-  }
   if (/precio|tarifa|disponib|habitaci|cuarto|reserv|price|room|book/.test(text)) {
-    return `¡Hola ${conversation.contactName}! Contamos con: ${roomSummary}. Incluye ${services}. Puedes reservar directo o dime tus fechas y número de personas para ayudarte.`;
-  }
-  if (/cancel|reembols|pol[ií]tica|refund/.test(text)) {
-    return `Nuestra política de cancelación vigente en ${propertyName} es: ${policy}. Si necesitas ajustar tu reserva, dime tu código o fecha de llegada.`;
-  }
-  if (/ubicaci|direcci|d[oó]nde|llegar|where|address|location/.test(text)) {
-    return `${propertyName}${address ? ` está ubicado en ${address}` : ''}. ¡Será un gusto recibirte!`;
+    return `¡Hola ${conversation.contactName}! Contamos con: ${roomSummary}. Incluye ${services}. Dime tus fechas y número de huéspedes para ayudarte.`;
   }
 
-  return `¡Hola ${conversation.contactName}! Gracias por escribir a ${propertyName}${conversation.channel === 'AIRBNB' ? ' vía Airbnb' : ''}. Check-in ${checkIn} · Check-out ${checkOut}. ¿En qué podemos ayudarte hoy?`;
+  return `¡Hola ${conversation.contactName}! Gracias por escribir a ${propertyName}${conversation.channel === 'AIRBNB' ? ' vía Airbnb' : ''}. Check-in ${checkIn} · Check-out ${checkOut}. ¿En qué podemos ayudarte?`;
 }
 
 export async function ingestInboundMessage(req, {
@@ -135,8 +200,9 @@ export async function ingestInboundMessage(req, {
 
   const extId = externalId || `${normalizedChannel.toLowerCase()}-${Date.now()}`;
   const settings = await getSettingsMap();
-  const autoAirbnbAgent =
-    normalizedChannel === 'AIRBNB' && settings.chat_airbnb_agent_auto_reply !== 'false';
+  const autoAgent =
+    (normalizedChannel === 'AIRBNB' && settings.chat_airbnb_agent_auto_reply !== 'false') ||
+    normalizedChannel === 'WEB';
 
   let conversation = await prisma.chatConversation.findFirst({
     where: { channel: normalizedChannel, externalId: extId },
@@ -149,7 +215,7 @@ export async function ingestInboundMessage(req, {
         externalId: extId,
         contactName: contactName || `Huésped ${normalizedChannel}`,
         contactHandle: contactHandle || null,
-        agentEnabled: autoAirbnbAgent,
+        agentEnabled: autoAgent,
         unreadCount: 1,
         lastMessageAt: new Date(),
         lastMessagePreview: content.slice(0, 140),

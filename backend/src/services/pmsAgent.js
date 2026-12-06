@@ -1,5 +1,8 @@
 import axios from 'axios';
+import { startOfDay, endOfDay } from 'date-fns';
 import prisma from '../config/database.js';
+
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite';
 
 const TOOL_DEFINITIONS = [
   {
@@ -7,6 +10,30 @@ const TOOL_DEFINITIONS = [
     function: {
       name: 'get_overview',
       description: 'Obtiene resumen en vivo del hotel: ocupación, habitaciones, reservas pendientes, llegadas/salidas de hoy y chats sin leer.',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_arrivals_today',
+      description: 'Lista los huéspedes y reservas que llegan hoy (check-in de hoy).',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_departures_today',
+      description: 'Lista los huéspedes y reservas que salen hoy (check-out de hoy).',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_in_house_guests',
+      description: 'Lista los huéspedes actualmente hospedados (CHECKED_IN).',
       parameters: { type: 'object', properties: {} },
     },
   },
@@ -108,9 +135,8 @@ async function executeTool(name, args, user, io) {
   switch (name) {
     case 'get_overview': {
       const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const tomorrow = new Date(today);
-      tomorrow.setDate(tomorrow.getDate() + 1);
+      const todayStart = startOfDay(today);
+      const todayEnd = endOfDay(today);
 
       const [roomsCount, pendingRes, checkedInRes, arrivalsToday, unreadChats, settings] =
         await Promise.all([
@@ -118,7 +144,7 @@ async function executeTool(name, args, user, io) {
           prisma.reservation.count({ where: { status: 'PENDING' } }),
           prisma.reservation.count({ where: { status: 'CHECKED_IN' } }),
           prisma.reservation.count({
-            where: { checkIn: { gte: today, lt: tomorrow }, status: { not: 'CANCELLED' } },
+            where: { checkIn: { gte: todayStart, lte: todayEnd }, status: { in: ['PENDING', 'CONFIRMED'] } },
           }),
           prisma.chatConversation.aggregate({ _sum: { unreadCount: true } }),
           prisma.setting.findMany({ where: { key: { in: ['property_name', 'property_address', 'currency'] } } }),
@@ -144,6 +170,141 @@ async function executeTool(name, args, user, io) {
           },
         ],
         data: { roomsCount, pendingRes, checkedInRes, arrivalsToday, unreadChats: unreadChats._sum.unreadCount || 0 },
+      };
+    }
+
+    case 'get_arrivals_today': {
+      const now = new Date();
+      const todayStart = startOfDay(now);
+      const todayEnd = endOfDay(now);
+      const arrivals = await prisma.reservation.findMany({
+        where: {
+          checkIn: { gte: todayStart, lte: todayEnd },
+          status: { in: ['PENDING', 'CONFIRMED'] },
+        },
+        include: {
+          guest: { select: { name: true, phone: true } },
+          room: { select: { number: true, name: true } },
+        },
+        orderBy: { checkIn: 'asc' },
+      });
+
+      const list = arrivals.length
+        ? arrivals
+        : await prisma.reservation.findMany({
+            where: {
+              checkIn: { gt: todayEnd },
+              status: { in: ['PENDING', 'CONFIRMED'] },
+            },
+            include: {
+              guest: { select: { name: true, phone: true } },
+              room: { select: { number: true, name: true } },
+            },
+            orderBy: { checkIn: 'asc' },
+            take: 5,
+          });
+
+      const isToday = arrivals.length > 0;
+      const summary = list.length === 0
+        ? 'No hay llegadas programadas por ahora.'
+        : isToday
+        ? `Hoy llegan **${list.length}** ${list.length === 1 ? 'huésped' : 'huéspedes'}:`
+        : `No hay llegadas para hoy, pero estas son las **próximas ${list.length} llegadas**:`;
+
+      return {
+        ok: true,
+        summary,
+        cards: list.length
+          ? [
+              {
+                type: 'reservations',
+                items: list.map((r) => ({
+                  id: r.id,
+                  guest: r.guest?.name || 'Huésped',
+                  room: `${r.room?.name || 'Habitación'} #${r.room?.number || ''}`,
+                  status: r.status,
+                  source: r.source,
+                  date: new Date(r.checkIn).toISOString().slice(0, 10),
+                })),
+              },
+            ]
+          : [],
+        data: list,
+      };
+    }
+
+    case 'get_departures_today': {
+      const now = new Date();
+      const todayStart = startOfDay(now);
+      const todayEnd = endOfDay(now);
+      const departures = await prisma.reservation.findMany({
+        where: {
+          checkOut: { gte: todayStart, lte: todayEnd },
+          status: 'CHECKED_IN',
+        },
+        include: {
+          guest: { select: { name: true } },
+          room: { select: { number: true, name: true } },
+        },
+        orderBy: { checkOut: 'asc' },
+      });
+
+      return {
+        ok: true,
+        summary: departures.length
+          ? `Hoy salen **${departures.length}** ${departures.length === 1 ? 'huésped' : 'huéspedes'}:`
+          : 'No hay salidas (check-out) programadas para hoy.',
+        cards: departures.length
+          ? [
+              {
+                type: 'reservations',
+                items: departures.map((r) => ({
+                  id: r.id,
+                  guest: r.guest?.name || 'Huésped',
+                  room: `${r.room?.name || 'Habitación'} #${r.room?.number || ''}`,
+                  status: r.status,
+                  source: r.source,
+                  date: new Date(r.checkOut).toISOString().slice(0, 10),
+                })),
+              },
+            ]
+          : [],
+        data: departures,
+      };
+    }
+
+    case 'get_in_house_guests': {
+      const inHouse = await prisma.reservation.findMany({
+        where: { status: 'CHECKED_IN' },
+        include: {
+          guest: { select: { name: true } },
+          room: { select: { number: true, name: true } },
+        },
+        orderBy: { checkOut: 'asc' },
+        take: 10,
+      });
+
+      return {
+        ok: true,
+        summary: inHouse.length
+          ? `Actualmente hay **${inHouse.length}** reservas en casa (Check-in activo):`
+          : 'No hay huéspedes con check-in activo en este momento.',
+        cards: inHouse.length
+          ? [
+              {
+                type: 'reservations',
+                items: inHouse.map((r) => ({
+                  id: r.id,
+                  guest: r.guest?.name || 'Huésped',
+                  room: `${r.room?.name || 'Habitación'} #${r.room?.number || ''}`,
+                  status: r.status,
+                  source: r.source,
+                  date: `Salida ${new Date(r.checkOut).toISOString().slice(0, 10)}`,
+                })),
+              },
+            ]
+          : [],
+        data: inHouse,
       };
     }
 
@@ -274,34 +435,112 @@ async function executeTool(name, args, user, io) {
   }
 }
 
-async function runFallbackNLU(message, user, io) {
+async function runDeterministicFastPath(message, user, io) {
   const text = message.trim();
   const lower = text.toLowerCase();
   const actions = [];
 
-  // 1. Overview / summary
+  // 1. Arrivals today ("quien viene hoy", "llegadas", "quien llega", "check-ins hoy")
+  if (/(qui[eé]n\s+(viene|llega)|llegad[ao]s|arrivals|check-?ins?\s+(de\s+)?hoy|entradas?\s+hoy)/i.test(lower)) {
+    const res = await executeTool('get_arrivals_today', {}, user, io);
+    return { reply: res.summary, actions: ['get_arrivals_today'], cards: res.cards || [] };
+  }
+
+  // 2. Departures today ("quien sale hoy", "salidas", "check-outs hoy")
+  if (/(qui[eé]n\s+(sale|se\s+va)|salidas|departures|check-?outs?\s+(de\s+)?hoy)/i.test(lower)) {
+    const res = await executeTool('get_departures_today', {}, user, io);
+    return { reply: res.summary, actions: ['get_departures_today'], cards: res.cards || [] };
+  }
+
+  // 3. Currently in-house guests ("quien esta hospedado", "huespedes actuales", "en casa", "ocupadas")
+  if (/(qui[eé]n\s+est[aá]|hospedad|en\s+casa|in-?house|ocupad[ao]s|alojad[ao]s)/i.test(lower)) {
+    const res = await executeTool('get_in_house_guests', {}, user, io);
+    return { reply: res.summary, actions: ['get_in_house_guests'], cards: res.cards || [] };
+  }
+
+  // 4. Housekeeping / dirty rooms ("que hay que limpiar", "habitaciones sucias", "por limpiar")
+  if (/(por\s+limpiar|sucias?|hay\s+que\s+limpiar|housekeeping|limpieza\s+pendiente)/i.test(lower)) {
+    const dirty = await prisma.room.findMany({
+      where: { cleaningStatus: { in: ['NEEDS_CLEANING', 'IN_CLEANING', 'MAINTENANCE'] } },
+      orderBy: { number: 'asc' },
+    });
+    return {
+      reply: dirty.length
+        ? `Hay **${dirty.length}** habitaciones pendientes de limpieza o mantenimiento:`
+        : '¡Todas las habitaciones están limpias (**CLEANED**)!',
+      actions: ['list_rooms'],
+      cards: dirty.length
+        ? [{ type: 'rooms', items: dirty.map((r) => ({ id: r.id, number: r.number, name: r.name, type: r.type, capacity: r.capacity, price: Number(r.pricePerNight || 0), cleaning: r.cleaningStatus })) }]
+        : [],
+    };
+  }
+
+  // 5. Revenue / sales this month ("cuanto hemos vendido", "ingresos", "facturado", "pagos")
+  if (/(ingresos|facturad|ventas|dinero|pagos|revenue)/i.test(lower)) {
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const [sumRes, countRes] = await Promise.all([
+      prisma.payment.aggregate({
+        where: { status: 'COMPLETED', createdAt: { gte: monthStart } },
+        _sum: { amount: true },
+      }),
+      prisma.payment.count({ where: { status: 'COMPLETED', createdAt: { gte: monthStart } } }),
+    ]);
+    const total = Number(sumRes._sum.amount || 0);
+    return {
+      reply: `Ingresos completados este mes: **$${total.toLocaleString()}** (${countRes} pagos registrados).`,
+      actions: ['get_overview'],
+      cards: [
+        {
+          type: 'metrics',
+          title: 'Finanzas del mes',
+          items: [
+            { label: 'Ingresos', value: `$${total.toLocaleString()}` },
+            { label: 'Pagos', value: countRes },
+          ],
+        },
+      ],
+    };
+  }
+
+  // 6. Unread chats ("chats", "mensajes sin leer")
+  if (/(mensajes\s+sin\s+leer|chats?\s+pendientes|cu[aá]ntos\s+chats|inbox)/i.test(lower)) {
+    const convs = await prisma.chatConversation.findMany({
+      where: { unreadCount: { gt: 0 } },
+      orderBy: { lastMessageAt: 'desc' },
+      take: 6,
+    });
+    return {
+      reply: convs.length
+        ? `Tienes **${convs.length}** conversaciones con mensajes sin leer:\n${convs.map((c) => `• **${c.contactName}** (${c.channel}): ${c.lastMessagePreview || ''}`).join('\n')}`
+        : 'No tienes mensajes sin leer en la bandeja omnicanal.',
+      actions: ['get_overview'],
+    };
+  }
+
+  // 7. Overview / summary
   if (/(resumen|estado|estad[ií]stica|ocupaci[oó]n|overview|status|c[oó]mo va)/i.test(lower)) {
     const res = await executeTool('get_overview', {}, user, io);
     return { reply: res.summary, actions: ['get_overview'], cards: res.cards || [] };
   }
 
-  // 2. List rooms
+  // 8. List rooms
   if (/(lista|ver|cu[aá]les|mostrar|show|list).*(habitaci|cuarto|room)/i.test(lower)) {
     const res = await executeTool('list_rooms', {}, user, io);
     return {
-      reply: `Encontré ${res.rooms.length} habitaciones en tu inventario:`,
+      reply: `Encontré **${res.rooms.length}** habitaciones en tu inventario:`,
       actions: ['list_rooms'],
       cards: res.cards || [],
     };
   }
 
-  // 3. Change check-in / check-out time
+  // 9. Mutations: check-in / check-out / currency / address / name / cleaning / price / reservation status
   const checkInMatch = text.match(/check-?in\s+(?:a|at|para|en)?\s*(\d{1,2}:\d{2})/i);
   if (checkInMatch) {
     const res = await executeTool('update_setting', { key: 'check_in_time', value: checkInMatch[1] }, user, io);
     if (!res.ok) return { reply: res.error, actions };
     actions.push(res.action);
-    return { reply: `Listo, actualicé la hora de check-in a ${checkInMatch[1]}.`, actions };
+    return { reply: `Listo, actualicé la hora de check-in a **${checkInMatch[1]}**.`, actions };
   }
 
   const checkOutMatch = text.match(/check-?out\s+(?:a|at|para|en)?\s*(\d{1,2}:\d{2})/i);
@@ -309,25 +548,23 @@ async function runFallbackNLU(message, user, io) {
     const res = await executeTool('update_setting', { key: 'check_out_time', value: checkOutMatch[1] }, user, io);
     if (!res.ok) return { reply: res.error, actions };
     actions.push(res.action);
-    return { reply: `Listo, actualicé la hora de check-out a ${checkOutMatch[1]}.`, actions };
+    return { reply: `Listo, actualicé la hora de check-out a **${checkOutMatch[1]}**.`, actions };
   }
 
-  // 4. Change currency
   const currMatch = text.match(/(?:moneda|currency)\s+(?:a|to|en)?\s*(ARS|COP|USD|EUR)/i);
   if (currMatch) {
     const res = await executeTool('update_setting', { key: 'currency', value: currMatch[1].toUpperCase() }, user, io);
     if (!res.ok) return { reply: res.error, actions };
     actions.push(res.action);
-    return { reply: `Moneda actualizada a ${currMatch[1].toUpperCase()}.`, actions };
+    return { reply: `Moneda actualizada a **${currMatch[1].toUpperCase()}**.`, actions };
   }
 
-  // 5. Change property address / name
   const addrMatch = text.match(/(?:direcci[oó]n|ubicaci[oó]n|address)\s+(?:a|en|es|:)\s*(.+)$/i);
   if (addrMatch) {
     const res = await executeTool('update_setting', { key: 'property_address', value: addrMatch[1].trim() }, user, io);
     if (!res.ok) return { reply: res.error, actions };
     actions.push(res.action);
-    return { reply: `Dirección actualizada a "${addrMatch[1].trim()}".`, actions };
+    return { reply: `Dirección actualizada a **"${addrMatch[1].trim()}"**.`, actions };
   }
 
   const nameMatch = text.match(/(?:nombre del hotel|nombre|property name)\s+(?:a|es|:)\s*(.+)$/i);
@@ -335,11 +572,10 @@ async function runFallbackNLU(message, user, io) {
     const res = await executeTool('update_setting', { key: 'property_name', value: nameMatch[1].trim() }, user, io);
     if (!res.ok) return { reply: res.error, actions };
     actions.push(res.action);
-    return { reply: `Nombre de la propiedad actualizado a "${nameMatch[1].trim()}".`, actions };
+    return { reply: `Nombre de la propiedad actualizado a **"${nameMatch[1].trim()}"**.`, actions };
   }
 
-  // 6. Cleaning status
-  const cleanMatch = text.match(/(?:habitaci[oó]n|cuarto|suite|room)\s+["']?([^"']+?)["']?\s+(?:como|en|a)\s+(limpia|limpieza|sucia|mantenimiento|clean|cleaning|maintenance)/i);
+  const cleanMatch = text.match(/(?:habitaci[oó]n|cuarto|suite|room)\s+["']?([^"']+?)["']?\s+(?:como|en|a)\s+(limpia|limpieza|sucia|mantenimiento|clean|cleaned|cleaning|maintenance)/i);
   if (cleanMatch) {
     const map = {
       limpia: 'CLEANED',
@@ -355,19 +591,17 @@ async function runFallbackNLU(message, user, io) {
     const res = await executeTool('update_room_cleaning', { roomQuery: cleanMatch[1].trim(), cleaningStatus: status }, user, io);
     if (!res.ok) return { reply: res.error, actions };
     actions.push(res.action);
-    return { reply: `Actualizado: ${res.action}`, actions };
+    return { reply: `Actualizado: **${res.action}**`, actions };
   }
 
-  // 7. Room price
   const priceMatch = text.match(/(?:precio|tarifa)\s+(?:de\s+)?(?:la\s+)?(?:habitaci[oó]n\s+)?["']?(.+?)["']?\s+(?:a|en)\s+(\d+(?:\.\d+)?)/i);
   if (priceMatch) {
     const res = await executeTool('update_room_price', { roomQuery: priceMatch[1].trim(), pricePerNight: Number(priceMatch[2]) }, user, io);
     if (!res.ok) return { reply: res.error, actions };
     actions.push(res.action);
-    return { reply: `Tarifa actualizada: ${res.action}`, actions };
+    return { reply: `Tarifa actualizada: **${res.action}**`, actions };
   }
 
-  // 8. Reservation status
   const resMatch = text.match(/(?:confirma|confirmar|check-?in|check-?out|cancela|cancelar)\s+(?:la\s+)?(?:reserva\s+(?:de\s+)?)?(.+)$/i);
   if (resMatch) {
     let status = 'CONFIRMED';
@@ -377,29 +611,118 @@ async function runFallbackNLU(message, user, io) {
     const res = await executeTool('update_reservation_status', { query: resMatch[1].trim(), status }, user, io);
     if (!res.ok) return { reply: res.error, actions };
     actions.push(res.action);
-    return { reply: `Reserva actualizada: ${res.action}`, actions };
+    return { reply: `Reserva actualizada: **${res.action}**`, actions };
   }
 
-  return {
-    reply:
-      'Puedo ayudarte a organizar la plataforma en lenguaje natural. Prueba comandos como:\n' +
-      '• "Resumen del hotel"\n' +
-      '• "Listar habitaciones"\n' +
-      '• "Cambia check-in a 15:00" o "Cambia moneda a COP"\n' +
-      '• "Pon habitación 101 en limpieza" o "Marca habitación 101 como limpia"\n' +
-      '• "Confirma reserva de Juan"',
-    actions,
+  return null;
+}
+
+async function runGeminiAgent({ message, history = [], user, io }) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+
+  const geminiTools = [
+    {
+      functionDeclarations: TOOL_DEFINITIONS.map((t) => ({
+        name: t.function.name,
+        description: t.function.description,
+        parameters: t.function.parameters,
+      })),
+    },
+  ];
+
+  const contents = [
+    ...history.slice(-6).map((m) => ({
+      role: m.role === 'user' ? 'user' : 'model',
+      parts: [{ text: String(m.content || '') }],
+    })),
+    { role: 'user', parts: [{ text: message }] },
+  ];
+
+  const systemInstruction = {
+    parts: [
+      {
+        text:
+          `Eres Coco, el Agente Operativo IA de Kambelleh PMS. Usuario actual: ${user.name} (rol: ${user.role}). Fecha actual: ${new Date().toISOString().slice(0, 10)}. ` +
+          `Usa las herramientas disponibles para consultar datos reales de PostgreSQL (llegadas de hoy, salidas, ocupación, habitaciones) u organizar el hotel en lenguaje natural. Responde de forma clara, breve y útil.`,
+      },
+    ],
   };
+
+  const executedActions = [];
+  const collectedCards = [];
+
+  for (let step = 0; step < 4; step++) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`;
+    const resp = await axios.post(
+      url,
+      {
+        systemInstruction,
+        contents,
+        tools: geminiTools,
+        generationConfig: { temperature: 0.25, maxOutputTokens: 400 },
+      },
+      { timeout: 15000 }
+    );
+
+    const candidate = resp.data?.candidates?.[0]?.content;
+    if (!candidate) break;
+    contents.push(candidate);
+
+    const fnCalls = (candidate.parts || []).filter((p) => p.functionCall);
+    if (fnCalls.length === 0) {
+      const text = (candidate.parts || []).map((p) => p.text || '').join('').trim();
+      return {
+        reply: text || 'Listo.',
+        actions: executedActions,
+        cards: collectedCards,
+        modelUsed: GEMINI_MODEL,
+      };
+    }
+
+    const fnResponses = [];
+    for (const part of fnCalls) {
+      const { name, args } = part.functionCall;
+      const result = await executeTool(name, args || {}, user, io);
+      if (result.ok && result.action) executedActions.push(result.action);
+      else if (result.ok) executedActions.push(name);
+      if (Array.isArray(result.cards)) collectedCards.push(...result.cards);
+      fnResponses.push({
+        functionResponse: {
+          name,
+          response: result,
+        },
+      });
+    }
+    contents.push({ role: 'user', parts: fnResponses });
+  }
+
+  return null;
 }
 
 export async function runPmsAgent({ message, history = [], user, io }) {
+  // 1. Fast-path deterministic queries & commands (0ms latency, exact DB answers)
+  const fastResult = await runDeterministicFastPath(message, user, io);
+  if (fastResult) return fastResult;
+
+  // 2. Gemini Agent Takeover for open-ended / complex natural language
+  if (process.env.GEMINI_API_KEY) {
+    try {
+      const geminiResult = await runGeminiAgent({ message, history, user, io });
+      if (geminiResult) return geminiResult;
+    } catch (err) {
+      console.error('Gemini PMS Agent error:', err.response?.data || err.message);
+    }
+  }
+
+  // 3. OpenAI Agent fallback if configured
   if (process.env.OPENAI_API_KEY) {
     try {
       const messages = [
         {
           role: 'system',
           content:
-            `Eres el Agente Operativo de Kambelleh PMS. Usuario actual: ${user.name} (rol: ${user.role}). ` +
+            `Eres Coco, el Agente Operativo de Kambelleh PMS. Usuario actual: ${user.name} (rol: ${user.role}). ` +
             `Usa las herramientas disponibles para consultar u organizar el hotel según lo que pida el usuario en lenguaje natural. ` +
             `Sé claro, conciso y confirma exactamente qué cambios realizaste.`,
         },
@@ -451,5 +774,13 @@ export async function runPmsAgent({ message, history = [], user, io }) {
     }
   }
 
-  return runFallbackNLU(message, user, io);
+  return {
+    reply:
+      'Puedo responder al instante o ejecutar cambios en la plataforma. Prueba preguntarme:\n' +
+      '• "¿Quién viene hoy?" o "¿Quién sale hoy?"\n' +
+      '• "¿Quién está hospedado?" o "Resumen del hotel"\n' +
+      '• "¿Qué hay que limpiar?" o "Ingresos del mes"\n' +
+      '• "Cambia check-in a 15:00" o "Pon habitación 101 en limpieza"',
+    actions: [],
+  };
 }
