@@ -23,15 +23,19 @@ import {
   type HeroNavItem,
 } from "@/components/ui/prisma-hero";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
+import WebChatWidget from "@/components/WebChatWidget";
 import { useAuth } from "@/context/AuthContext";
 import { useLanguage } from "@/context/LanguageContext";
 import { useTheme } from "@/context/ThemeContext";
+import { usePublicSettings } from "@/hooks/useQueries";
 
 export default function Home() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { t } = useLanguage();
   const { dark, toggle } = useTheme();
+  const { data: publicSettings } = usePublicSettings();
+  const propertyName = publicSettings?.property_name || t("home.title");
   const shouldReduceMotion = useReducedMotion();
   const [activeSection, setActiveSection] = useState<string>("#programa");
 
@@ -149,7 +153,7 @@ export default function Home() {
       {/* 1. Hero */}
       <PrismaHero
         eyebrow={t("home.eyebrow")}
-        title={t("home.title")}
+        title={propertyName}
         showAsterisk
         description={t("home.heroDescription")}
         ctaLabel={t("home.ctaExplore")}
@@ -473,6 +477,8 @@ export default function Home() {
           </div>
         </div>
       </footer>
+
+      <WebChatWidget propertyName={propertyName} />
     </div>
   );
 }

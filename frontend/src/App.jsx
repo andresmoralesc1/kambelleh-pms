@@ -25,6 +25,7 @@ const Staff           = lazy(() => import('./pages/Staff'));
 const BookingPage     = lazy(() => import('./pages/BookingPage'));
 const GuestPortal     = lazy(() => import('./pages/GuestPortal'));
 const GuestDashboard = lazy(() => import('./pages/GuestDashboard'));
+const Chat            = lazy(() => import('./pages/Chat'));
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30000, retry: 1 } } });
 
@@ -100,6 +101,10 @@ export default function App() {
                     <Route
                       path="guests"
                       element={<Suspense fallback={<PageLoader />}><Guests /></Suspense>}
+                    />
+                    <Route
+                      path="chat"
+                      element={<Suspense fallback={<PageLoader />}><ErrorBoundary><Chat /></ErrorBoundary></Suspense>}
                     />
                     <Route
                       path="settings"

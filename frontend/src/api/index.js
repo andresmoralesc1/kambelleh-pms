@@ -19,12 +19,15 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Response interceptor: handle 401 (session expired) and other errors globally
+// Response interceptor: handle 401 (session expired) and other errors globally.
+// Skip redirect on refresh failures — AuthContext handles those to avoid loops.
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
-      if (window.location.pathname !== '/login') {
+    const isRefreshCall = error.config?.url?.endsWith('/auth/refresh');
+    const publicPaths = ['/', '/login', '/booking', '/guest-portal'];
+    if (error.response?.status === 401 && !isRefreshCall) {
+      if (!publicPaths.includes(window.location.pathname)) {
         window.location.href = '/login?expired=1';
       }
     }
@@ -35,9 +38,14 @@ api.interceptors.response.use(
 // Auth
 export const login = (data) => api.post('/auth/login', data);
 export const register = (data) => api.post('/auth/register', data);
+export const guestRegister = (data) => api.post('/auth/guest-register', data);
 export const logout = () => api.post('/auth/logout');
 export const getMe = () => api.get('/auth/me');
 export const refresh = () => api.post('/auth/refresh');
+
+// Guest self-service
+export const guestCancelReservation = (id) => api.post(`/reservations/guest-cancel/${id}`);
+export const guestChangeDates = (id, data) => api.post(`/reservations/guest-change-dates/${id}`, data);
 
 // Rooms
 export const getRooms = (params) => api.get('/rooms', { params });
@@ -107,8 +115,38 @@ export const connectGoogleCalendar = () => api.post('/channels/google/connect');
 export const disconnectGoogleCalendar = () => api.post('/channels/google/disconnect');
 export const syncGoogleCalendar = () => api.post('/channels/google/sync');
 
-// Settings
+// Settings & Public
 export const getSettings = () => api.get('/settings');
 export const updateSettings = (data) => api.put('/settings', data);
+export const getPublicSettings = () => api.get('/public/settings');
+export const sendPublicChatMessage = (data) => api.post('/public/chat', data);
+
+// Omnichannel Chat
+export const getChatConversations = (params) => api.get('/chat/conversations', { params });
+export const createChatConversation = (data) => api.post('/chat/conversations', data);
+export const getChatMessages = (id) => api.get(`/chat/conversations/${id}/messages`);
+export const sendChatMessage = (id, content) => api.post(`/chat/conversations/${id}/messages`, { content });
+export const updateChatConversation = (id, data) => api.patch(`/chat/conversations/${id}`, data);
+export const triggerChatAgentReply = (id) => api.post(`/chat/conversations/${id}/agent-reply`);
+export const getChatIntegrations = () => api.get('/chat/integrations');
+export const updateChatIntegrations = (data) => api.put('/chat/integrations', data);
+
+// Cancellation Policies
+export const getCancellationPolicies = () => api.get('/cancellation-policies');
+export const createCancellationPolicy = (data) => api.post('/cancellation-policies', data);
+export const updateCancellationPolicy = (id, data) => api.patch(`/cancellation-policies/${id}`, data);
+export const deleteCancellationPolicy = (id) => api.delete(`/cancellation-policies/${id}`);
+export const calculateRefund = (reservationId) => api.get(`/cancellation-policies/calculate-refund?reservationId=${reservationId}`);
+
+// Waitlist
+export const getWaitlist = (params) => api.get('/waitlist', { params });
+export const createWaitlistEntry = (data) => api.post('/waitlist', data);
+export const updateWaitlistStatus = (id, data) => api.patch(`/waitlist/${id}/status`, data);
+export const deleteWaitlistEntry = (id) => api.delete(`/waitlist/${id}`);
+export const checkWaitlistAvailability = (params) => api.get('/waitlist/check-availability', { params });
+
+// Reservations - extended
+export const cancelReservation = (id) => api.post(`/reservations/${id}/cancel`);
+export const recordDeposit = (id, data) => api.post(`/reservations/${id}/deposit`, data);
 
 export default api;

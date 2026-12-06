@@ -2,6 +2,7 @@ import express from 'express';
 import { z } from 'zod';
 import prisma from '../config/database.js';
 import { sendReservationConfirmation } from '../services/email.js';
+import { ingestInboundMessage } from './chat.js';
 
 const router = express.Router();
 
@@ -206,6 +207,51 @@ router.post('/reservations', async (req, res, next) => {
 
     // Send confirmation email (fire-and-forget, non-blocking)
     sendReservationConfirmation(reservation.guest, reservation, reservation.room);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/public/settings - Safe public property settings
+router.get('/settings', async (req, res, next) => {
+  try {
+    const PUBLIC_KEYS = [
+      'property_name',
+      'property_address',
+      'property_phone',
+      'property_email',
+      'check_in_time',
+      'check_out_time',
+      'currency',
+      'cancellation_policy',
+      'services_included',
+    ];
+    const rows = await prisma.setting.findMany({
+      where: { key: { in: PUBLIC_KEYS } },
+    });
+    const result = {};
+    for (const r of rows) result[r.key] = r.value;
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/public/chat - Public web widget chat message
+router.post('/chat', async (req, res, next) => {
+  try {
+    const { sessionId, contactName, contactHandle, message } = req.body || {};
+    if (!message || !String(message).trim()) {
+      return res.status(400).json({ error: 'El mensaje es requerido' });
+    }
+    const result = await ingestInboundMessage(req, {
+      channel: 'WEB',
+      externalId: sessionId || `web-${req.ip}`,
+      contactName: contactName?.trim() || 'Visitante Web',
+      contactHandle: contactHandle?.trim() || null,
+      content: String(message).trim(),
+    });
+    res.status(201).json(result);
   } catch (err) {
     next(err);
   }

@@ -29,7 +29,7 @@ function formatSettings(rows) {
 }
 
 // GET /api/settings - Devuelve todos los settings como objeto { key: value }
-router.get('/', authenticate, authorize('ADMIN'), async (req, res, next) => {
+router.get('/', authenticate, authorize('ADMIN', 'MANAGER', 'RECEPCIONIST'), async (req, res, next) => {
   try {
     const settings = await prisma.setting.findMany();
     res.json(formatSettings(settings));
@@ -39,7 +39,7 @@ router.get('/', authenticate, authorize('ADMIN'), async (req, res, next) => {
 });
 
 // GET /api/settings/:key - Devuelve un setting específico
-router.get('/:key', authenticate, authorize('ADMIN'), async (req, res, next) => {
+router.get('/:key', authenticate, authorize('ADMIN', 'MANAGER', 'RECEPCIONIST'), async (req, res, next) => {
   try {
     const setting = await prisma.setting.findUnique({
       where: { key: req.params.key },

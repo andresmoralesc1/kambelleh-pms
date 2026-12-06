@@ -36,6 +36,7 @@ import cronRoutes from './routes/cron.js';
 import cancellationPolicyRoutes from './routes/cancellationPolicies.js';
 import waitlistRoutes from './routes/waitlist.js';
 import settingsRoutes from './routes/settings.js';
+import chatRoutes, { chatWebhookRouter } from './routes/chat.js';
 import { csrfMiddleware } from './middleware/csrf.js';
 import { connectRedis, disconnectRedis } from './config/redis.js';
 
@@ -231,6 +232,8 @@ app.use('/api/cron', csrfMiddleware, cronRoutes);
 app.use('/api/cancellation-policies', csrfMiddleware, cancellationPolicyRoutes);
 app.use('/api/waitlist', csrfMiddleware, waitlistRoutes);
 app.use('/api/settings', csrfMiddleware, settingsRoutes);
+app.use('/api/chat', csrfMiddleware, chatRoutes);
+app.use('/api/webhooks/chat', chatWebhookRouter);
 
 // Health check
 app.get('/api/health', (_, res) => res.json({ status: 'ok', timestamp: new Date().toISOString() }));

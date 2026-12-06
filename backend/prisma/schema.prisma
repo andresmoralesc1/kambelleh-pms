@@ -15,6 +15,7 @@ enum Role {
   ADMIN
   MANAGER
   RECEPCIONIST
+  GUEST
 }
 
 model User {
@@ -23,13 +24,15 @@ model User {
   passwordHash String   @map("password_hash")
   name         String
   role         Role     @default(RECEPCIONIST)
+  guestId      String?  @unique @map("guest_id")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
-  reservationsCreated Reservation[] @relation("CreatedBy")
-  refreshTokens RefreshToken[]
-  activityLogs ActivityLog[]
-  cleaningLogs CleaningLog[]
+  reservationsCreated Reservation[]  @relation("CreatedBy")
+  refreshTokens       RefreshToken[]
+  activityLogs        ActivityLog[]
+  cleaningLogs        CleaningLog[]
+  guest               Guest?         @relation(fields: [guestId], references: [id])
 
   @@map("users")
 }
@@ -68,18 +71,18 @@ enum CleaningStatus {
 }
 
 model Room {
-  id            String        @id @default(uuid())
-  number        String        @unique
-  name          String
-  type          RoomType      @default(PRIVATE)
-  capacity      Int
-  pricePerNight Decimal       @map("price_per_night") @db.Decimal(10, 2)
-  status        RoomStatus    @default(AVAILABLE)
+  id             String         @id @default(uuid())
+  number         String         @unique
+  name           String
+  type           RoomType       @default(PRIVATE)
+  capacity       Int
+  pricePerNight  Decimal        @map("price_per_night") @db.Decimal(10, 2)
+  status         RoomStatus     @default(AVAILABLE)
   cleaningStatus CleaningStatus @default(CLEANED) @map("cleaning_status")
-  amenities     String[]      @default([])
-  floor         Int           @default(1)
-  createdAt     DateTime      @default(now()) @map("created_at")
-  updatedAt     DateTime      @updatedAt @map("updated_at")
+  amenities      String[]       @default([])
+  floor          Int            @default(1)
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
 
   reservations Reservation[]
   blockedDates BlockedDate[]
@@ -91,23 +94,25 @@ model Room {
 // ================== GUESTS ==================
 
 model Guest {
-  id              String   @id @default(uuid())
-  name            String
-  email           String?
-  phone           String?
-  documentType    String?  @map("document_type")
-  documentNumber  String?  @map("document_number")
-  nationality     String?
-  birthDate       DateTime? @map("birth_date") @db.Date
-  notes           String?
-  vip             Boolean   @default(false) @map("vip")
-  blacklist       Boolean   @default(false) @map("blacklist")
-  language        String?   @default("es") @map("language")
-  createdAt       DateTime @default(now()) @map("created_at")
-  updatedAt       DateTime @updatedAt @map("updated_at")
+  id             String    @id @default(uuid())
+  name           String
+  email          String?
+  phone          String?
+  documentType   String?   @map("document_type")
+  documentNumber String?   @map("document_number")
+  nationality    String?
+  birthDate      DateTime? @map("birth_date") @db.Date
+  notes          String?
+  vip            Boolean   @default(false) @map("vip")
+  blacklist      Boolean   @default(false) @map("blacklist")
+  language       String?   @default("es") @map("language")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
 
-  reservations Reservation[]
-  internalNotes InternalNote[]
+  reservations    Reservation[]
+  internalNotes   InternalNote[]
+  waitlistEntries Waitlist[]
+  User            User?
 
   @@index([email])
   @@index([phone])
@@ -122,33 +127,48 @@ enum ReservationStatus {
   CHECKED_IN
   CHECKED_OUT
   CANCELLED
+  NO_SHOW
+}
+
+enum PaymentType {
+  DEPOSIT
+  FULL
+  NO_SHOW_FEE
+  REFUND
 }
 
 model Reservation {
-  id             String             @id @default(uuid())
-  guestId        String             @map("guest_id")
-  roomId         String             @map("room_id")
-  checkIn        DateTime           @db.Date
-  checkOut       DateTime           @db.Date
-  status         ReservationStatus  @default(PENDING)
-  totalAmount    Decimal            @map("total_amount") @db.Decimal(10, 2)
-  stripePaymentId String?           @map("stripe_payment_id")
-  adults         Int                @default(1)
-  children       Int                @default(0)
-  specialRequests String?           @map("special_requests")
-  source         String             @default("DIRECT") @map("source")
-  cancellationReason String?           @map("cancellation_reason")
-  createdById    String?            @map("created_by_id")
-  createdAt      DateTime           @default(now()) @map("created_at")
-  updatedAt      DateTime           @updatedAt @map("updated_at")
-  reminderCheckedInSentAt DateTime? @map("reminder_checkin_sent_at")
-  reminderCheckedOutSentAt DateTime? @map("reminder_checkout_sent_at")
+  id                       String            @id @default(uuid())
+  guestId                  String            @map("guest_id")
+  roomId                   String            @map("room_id")
+  checkIn                  DateTime          @db.Date
+  checkOut                 DateTime          @db.Date
+  status                   ReservationStatus @default(PENDING)
+  totalAmount              Decimal           @map("total_amount") @db.Decimal(10, 2)
+  stripePaymentId          String?           @map("stripe_payment_id")
+  adults                   Int               @default(1)
+  children                 Int               @default(0)
+  specialRequests          String?           @map("special_requests")
+  source                   String            @default("DIRECT") @map("source")
+  cancellationReason       String?           @map("cancellation_reason")
+  createdById              String?           @map("created_by_id")
+  createdAt                DateTime          @default(now()) @map("created_at")
+  updatedAt                DateTime          @updatedAt @map("updated_at")
+  reminderCheckedInSentAt  DateTime?         @map("reminder_checkin_sent_at")
+  reminderCheckedOutSentAt DateTime?         @map("reminder_checkout_sent_at")
+  depositAmount            Decimal?          @map("deposit_amount") @db.Decimal(10, 2)
+  depositPaid              Boolean           @default(false) @map("deposit_paid")
+  depositPaidAt            DateTime?         @map("deposit_paid_at")
+  noShowFee                Decimal?          @map("no_show_fee") @db.Decimal(10, 2)
+  noShowFeeCharged         Boolean           @default(false) @map("no_show_fee_charged")
+  cancellationPolicyId     String?           @map("cancellation_policy_id")
 
-  guest      Guest      @relation(fields: [guestId], references: [id])
-  room       Room       @relation(fields: [roomId], references: [id])
-  createdBy  User?      @relation("CreatedBy", fields: [createdById], references: [id])
-  payments   Payment[]
-  internalNotes InternalNote[]
+  guest              Guest               @relation(fields: [guestId], references: [id])
+  room               Room                @relation(fields: [roomId], references: [id])
+  createdBy          User?               @relation("CreatedBy", fields: [createdById], references: [id])
+  payments           Payment[]
+  internalNotes      InternalNote[]
+  cancellationPolicy CancellationPolicy? @relation(fields: [cancellationPolicyId], references: [id])
 
   @@index([guestId])
   @@index([roomId])
@@ -158,6 +178,51 @@ model Reservation {
   @@index([checkOut])
   @@index([source])
   @@map("reservations")
+}
+
+// ================== CANCELLATION POLICIES ==================
+
+model CancellationPolicy {
+  id                 String   @id @default(uuid())
+  name               String
+  hoursBeforeCheckIn Int      @map("hours_before_checkin")
+  refundPercentage   Int      @map("refund_percentage")
+  isDefault          Boolean  @default(false) @map("is_default")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  reservations Reservation[]
+
+  @@map("cancellation_policies")
+}
+
+// ================== WAITLIST ==================
+
+enum WaitlistStatus {
+  WAITING
+  NOTIFIED
+  BOOKED
+  EXPIRED
+}
+
+model Waitlist {
+  id        String         @id @default(uuid())
+  guestId   String         @map("guest_id")
+  roomType  RoomType       @map("room_type")
+  checkIn   DateTime       @db.Date
+  checkOut  DateTime       @db.Date
+  priority  Int            @default(0)
+  status    WaitlistStatus @default(WAITING)
+  expiresAt DateTime?      @map("expires_at")
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+
+  guest Guest @relation(fields: [guestId], references: [id])
+
+  @@index([guestId])
+  @@index([roomType])
+  @@index([status])
+  @@map("waitlist")
 }
 
 // ================== PAYMENTS ==================
@@ -175,6 +240,7 @@ model Payment {
   amount         Decimal       @db.Decimal(10, 2)
   currency       String        @default("eur")
   status         PaymentStatus @default(PENDING)
+  type           PaymentType   @default(FULL) @map("type")
   stripeChargeId String?       @map("stripe_charge_id")
   method         String?
   notes          String?
@@ -198,12 +264,12 @@ enum BlockReason {
 }
 
 model BlockedDate {
-  id      String     @id @default(uuid())
-  roomId  String     @map("room_id")
-  date    DateTime   @db.Date
-  reason  BlockReason @default(BOOKING)
-  note    String?
-  createdAt DateTime @default(now()) @map("created_at")
+  id        String      @id @default(uuid())
+  roomId    String      @map("room_id")
+  date      DateTime    @db.Date
+  reason    BlockReason @default(BOOKING)
+  note      String?
+  createdAt DateTime    @default(now()) @map("created_at")
 
   room Room @relation(fields: [roomId], references: [id])
 
@@ -215,14 +281,14 @@ model BlockedDate {
 // ================== CLEANING ==================
 
 model CleaningLog {
-  id          String        @id @default(uuid())
-  roomId      String        @map("room_id")
-  staffId     String?       @map("staff_id")
-  performedBy String        @map("performed_by")
+  id          String         @id @default(uuid())
+  roomId      String         @map("room_id")
+  staffId     String?        @map("staff_id")
+  performedBy String         @map("performed_by")
   status      CleaningStatus
   notes       String?
-  createdAt   DateTime      @default(now()) @map("created_at")
-  completedAt DateTime?     @map("completed_at")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  completedAt DateTime?      @map("completed_at")
 
   room  Room  @relation(fields: [roomId], references: [id])
   staff User? @relation(fields: [staffId], references: [id])
@@ -258,6 +324,7 @@ enum Channel {
   AIRBNB
   BOOKING
   EXPEDIA
+  GOOGLE
 }
 
 model ChannelConnection {
@@ -268,8 +335,8 @@ model ChannelConnection {
   expiresAt    DateTime? @map("expires_at")
   lastSync     DateTime? @map("last_sync")
   isActive     Boolean   @default(false) @map("is_active")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
 
   @@unique([channel])
   @@map("channel_connections")
@@ -317,4 +384,69 @@ model ActivityLog {
   @@index([resource])
   @@index([createdAt])
   @@map("activity_logs")
+}
+
+// ================== OMNICHANNEL CHAT ==================
+
+enum ChatChannel {
+  WEB
+  WHATSAPP
+  INSTAGRAM
+  FACEBOOK
+  TIKTOK
+  AIRBNB
+}
+
+enum ChatSenderType {
+  GUEST
+  STAFF
+  AGENT
+  SYSTEM
+}
+
+enum ChatStatus {
+  OPEN
+  PENDING
+  RESOLVED
+}
+
+model ChatConversation {
+  id                 String         @id @default(uuid())
+  channel            ChatChannel
+  externalId         String?        @map("external_id")
+  contactName        String         @map("contact_name")
+  contactHandle      String?        @map("contact_handle")
+  status             ChatStatus     @default(OPEN)
+  agentEnabled       Boolean        @default(false) @map("agent_enabled")
+  unreadCount        Int            @default(0) @map("unread_count")
+  lastMessageAt      DateTime       @default(now()) @map("last_message_at")
+  lastMessagePreview String?        @map("last_message_preview")
+  guestId            String?        @map("guest_id")
+  createdAt          DateTime       @default(now()) @map("created_at")
+  updatedAt          DateTime       @updatedAt @map("updated_at")
+
+  messages ChatMessage[]
+
+  @@unique([channel, externalId])
+  @@index([channel])
+  @@index([status])
+  @@index([lastMessageAt])
+  @@map("chat_conversations")
+}
+
+model ChatMessage {
+  id             String         @id @default(uuid())
+  conversationId String         @map("conversation_id")
+  senderType     ChatSenderType @map("sender_type")
+  senderName     String?        @map("sender_name")
+  content        String
+  externalMsgId  String?        @map("external_msg_id")
+  metadata       Json?
+  createdAt      DateTime       @default(now()) @map("created_at")
+
+  conversation ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@index([createdAt])
+  @@map("chat_messages")
 }
