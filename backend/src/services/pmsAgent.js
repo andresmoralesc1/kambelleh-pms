@@ -44,7 +44,7 @@ const TOOL_DEFINITIONS = [
           roomQuery: { type: 'string', description: 'Nombre o número de habitación' },
           cleaningStatus: {
             type: 'string',
-            enum: ['CLEAN', 'NEEDS_CLEANING', 'CLEANING', 'MAINTENANCE'],
+            enum: ['CLEANED', 'NEEDS_CLEANING', 'IN_CLEANING', 'MAINTENANCE'],
           },
         },
         required: ['roomQuery', 'cleaningStatus'],
@@ -156,8 +156,14 @@ async function executeTool(name, args, user, io) {
     }
 
     case 'update_room_cleaning': {
+      const q = String(args.roomQuery || '').trim();
       const room = await prisma.room.findFirst({
-        where: { name: { contains: String(args.roomQuery || ''), mode: 'insensitive' } },
+        where: {
+          OR: [
+            { name: { contains: q, mode: 'insensitive' } },
+            { number: { contains: q, mode: 'insensitive' } },
+          ],
+        },
       });
       if (!room) return { ok: false, error: `No encontré la habitación "${args.roomQuery}".` };
       const updated = await prisma.room.update({
@@ -165,15 +171,21 @@ async function executeTool(name, args, user, io) {
         data: { cleaningStatus: args.cleaningStatus },
       });
       if (io) io.emit('room:updated', updated);
-      return { ok: true, action: `${updated.name} → ${updated.cleaningStatus}` };
+      return { ok: true, action: `${updated.name} (#${updated.number}) → ${updated.cleaningStatus}` };
     }
 
     case 'update_room_price': {
       if (!['ADMIN', 'MANAGER'].includes(user.role)) {
         return { ok: false, error: 'Se requiere rol ADMIN o MANAGER para cambiar tarifas.' };
       }
+      const q = String(args.roomQuery || '').trim();
       const room = await prisma.room.findFirst({
-        where: { name: { contains: String(args.roomQuery || ''), mode: 'insensitive' } },
+        where: {
+          OR: [
+            { name: { contains: q, mode: 'insensitive' } },
+            { number: { contains: q, mode: 'insensitive' } },
+          ],
+        },
       });
       if (!room) return { ok: false, error: `No encontré la habitación "${args.roomQuery}".` };
       const updated = await prisma.room.update({
@@ -297,10 +309,11 @@ async function runFallbackNLU(message, user, io) {
   const cleanMatch = text.match(/(?:habitaci[oó]n|cuarto|suite|room)\s+["']?([^"']+?)["']?\s+(?:como|en|a)\s+(limpia|limpieza|sucia|mantenimiento|clean|cleaning|maintenance)/i);
   if (cleanMatch) {
     const map = {
-      limpia: 'CLEAN',
-      clean: 'CLEAN',
-      limpieza: 'CLEANING',
-      cleaning: 'CLEANING',
+      limpia: 'CLEANED',
+      clean: 'CLEANED',
+      cleaned: 'CLEANED',
+      limpieza: 'IN_CLEANING',
+      cleaning: 'IN_CLEANING',
       sucia: 'NEEDS_CLEANING',
       mantenimiento: 'MAINTENANCE',
       maintenance: 'MAINTENANCE',

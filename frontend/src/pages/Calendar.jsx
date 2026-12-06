@@ -1,10 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isSameDay, addMonths, subMonths, isToday, startOfWeek, endOfWeek } from 'date-fns';
-import { es } from 'date-fns/locale/es';
 import { ChevronLeft, ChevronRight, Plus, Bed, Star, AlertTriangle, X, ExternalLink } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useDashboardCalendar } from '../hooks/useQueries';
+import { useDashboardCalendar, keys } from '../hooks/useQueries';
 import { useSocket } from '../context/SocketContext';
+import { useLanguage } from '../context/LanguageContext';
 import { roomColor } from './Dashboard';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -25,12 +25,13 @@ const SOURCE_BADGE = {
 };
 
 function StatusBadge({ status }) {
+  const { t } = useLanguage();
   const labels = {
-    PENDING: 'Pendiente',
-    CONFIRMED: 'Confirmada',
-    CHECKED_IN: 'Ocupada',
-    CHECKED_OUT: 'Completada',
-    CANCELLED: 'Cancelada',
+    PENDING: t('calendar.pending'),
+    CONFIRMED: t('calendar.confirmed'),
+    CHECKED_IN: t('calendar.occupied'),
+    CHECKED_OUT: t('calendar.completed'),
+    CANCELLED: t('calendar.cancelled'),
   };
   return (
     <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium ${STATUS_COLORS[status] || 'bg-surface-100 text-surface-600'}`}>
@@ -40,6 +41,7 @@ function StatusBadge({ status }) {
 }
 
 function OverflowPopover({ reservations, day, onClose }) {
+  const { t, dateLocale } = useLanguage();
   const popoverRef = useRef(null);
 
   useEffect(() => {
@@ -61,7 +63,7 @@ function OverflowPopover({ reservations, day, onClose }) {
       {/* Popover header */}
       <div className="flex items-center justify-between px-3 py-2 border-b border-surface-100 dark:border-surface-700 bg-surface-50 dark:bg-surface-900">
         <span className="text-xs font-semibold text-surface-700 dark:text-surface-300">
-          {format(day, "d 'de' MMMM", { locale: es })} — {reservations.length} reservas
+          {format(day, 'd MMM', { locale: dateLocale })} — {t('calendar.reservationsDayCount', { count: reservations.length })}
         </span>
         <button onClick={onClose} className="p-0.5 rounded hover:bg-surface-200 dark:hover:bg-surface-700 text-surface-400 dark:text-surface-500">
           <X className="w-3.5 h-3.5" />
@@ -103,7 +105,7 @@ function OverflowPopover({ reservations, day, onClose }) {
                 {/* Check-in/out label */}
                 {(isCheckIn || isCheckOut) && (
                   <div className={`mt-0.5 text-[10px] font-medium ${isCheckIn ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
-                    {isCheckIn ? '→ Entrada' : '← Salida'} · {format(new Date(isCheckIn ? r.checkIn : r.checkOut), 'HH:mm')}
+                    {isCheckIn ? t('calendar.checkInArrow') : t('calendar.checkOutArrow')} · {format(new Date(isCheckIn ? r.checkIn : r.checkOut), 'HH:mm')}
                   </div>
                 )}
               </div>
@@ -127,24 +129,25 @@ function OverflowPopover({ reservations, day, onClose }) {
 }
 
 function CalendarSkeleton() {
+  const { t } = useLanguage();
   return (
-    <div className="bg-white rounded-2xl border border-surface-200 overflow-hidden">
+    <div className="km-card overflow-hidden">
       {/* Header skeleton */}
-      <div className="grid grid-cols-7 border-b border-surface-200">
-        {['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(d => (
+      <div className="grid grid-cols-7 border-b border-emerald-900/10 dark:border-emerald-500/15">
+        {t('calendar.weekdaysShort').map(d => (
           <div key={d} className="py-2.5 text-center">
-            <div className="h-3 w-6 mx-auto bg-surface-200 rounded animate-pulse" />
+            <div className="h-3 w-6 mx-auto bg-emerald-100 dark:bg-emerald-900/50 rounded animate-pulse" />
           </div>
         ))}
       </div>
       {/* Days skeleton */}
       <div className="grid grid-cols-7">
         {[...Array(35)].map((_, i) => (
-          <div key={i} className="min-h-[100px] border-b border-r border-surface-100 p-2">
-            <div className="w-7 h-7 rounded-full mx-auto mb-2 bg-surface-100 animate-pulse" />
+          <div key={i} className="min-h-[100px] border-b border-r border-emerald-900/10 dark:border-emerald-500/10 p-2">
+            <div className="w-7 h-7 rounded-full mx-auto mb-2 bg-emerald-50 dark:bg-emerald-900/40 animate-pulse" />
             <div className="space-y-1">
-              <div className="h-4 rounded bg-surface-100 animate-pulse" />
-              <div className="h-4 rounded bg-surface-100 animate-pulse w-3/4" />
+              <div className="h-4 rounded bg-emerald-50 dark:bg-emerald-900/40 animate-pulse" />
+              <div className="h-4 rounded bg-emerald-50 dark:bg-emerald-900/40 animate-pulse w-3/4" />
             </div>
           </div>
         ))}
@@ -156,13 +159,14 @@ function CalendarSkeleton() {
 const VISIBLE_RESERVATIONS = 3;
 
 export default function Calendar() {
-  useEffect(() => { document.title = 'Calendario — Kambelleh PMS'; }, []);
+  const { t, dateLocale } = useLanguage();
+  useEffect(() => { document.title = t('calendar.pageTitle'); }, [t]);
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [roomFilter, setRoomFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [overflowState, setOverflowState] = useState(null); // { day: Date, reservations: [], anchorRef }
   const monthKey = format(currentMonth, 'yyyy-MM');
-  const { data, isLoading, refetch } = useDashboardCalendar(monthKey, roomFilter || undefined, statusFilter || undefined);
+  const { data, isLoading } = useDashboardCalendar(monthKey, roomFilter || undefined, statusFilter || undefined);
   const { socket } = useSocket();
   const queryClient = useQueryClient();
 
@@ -218,37 +222,37 @@ export default function Calendar() {
   const hasActiveFilters = roomFilter || statusFilter;
 
   return (
-    <div className="p-6 space-y-4 bg-surface-50 dark:bg-surface-900 min-h-screen" onClick={() => setOverflowState(null)}>
+    <div className="km-page space-y-4" onClick={() => setOverflowState(null)}>
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-surface-900 dark:text-surface-100">Calendario</h1>
-          <p className="text-surface-500 dark:text-surface-400 text-sm mt-0.5 capitalize">{format(currentMonth, 'MMMM yyyy', { locale: es })}</p>
+          <h1 className="km-title">{t('calendar.title')}</h1>
+          <p className="km-subtitle capitalize">{format(currentMonth, 'MMMM yyyy', { locale: dateLocale })}</p>
         </div>
         <div className="flex items-center gap-2">
           <button onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}
-            className="p-2 rounded-xl hover:bg-surface-100 dark:hover:bg-surface-800 text-surface-500 dark:text-surface-400 transition-colors"
-            aria-label="Mes anterior"
+            className="km-btn-ghost p-2.5"
+            aria-label={t('calendar.prevMonth')}
           >
-            <ChevronLeft className="w-5 h-5" />
+            <ChevronLeft className="w-4 h-4" />
           </button>
           <button onClick={() => setCurrentMonth(new Date())}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-surface-200 dark:bg-surface-700 hover:bg-surface-300 dark:hover:bg-surface-600 text-surface-600 dark:text-surface-300 transition-colors"
-            aria-label="Ir a hoy"
+            className="km-btn-ghost px-4 py-2 text-xs"
+            aria-label={t('calendar.goToToday')}
           >
-            Hoy
+            {t('common.today')}
           </button>
           <button onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}
-            className="p-2 rounded-xl hover:bg-surface-100 dark:hover:bg-surface-800 text-surface-500 dark:text-surface-400 transition-colors"
-            aria-label="Mes siguiente"
+            className="km-btn-ghost p-2.5"
+            aria-label={t('calendar.nextMonth')}
           >
-            <ChevronRight className="w-5 h-5" />
+            <ChevronRight className="w-4 h-4" />
           </button>
           <Link to="/reservations/new"
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium transition-colors ml-2"
-            aria-label="Crear nueva reserva"
+            className="km-btn-primary ml-1"
+            aria-label={t('calendar.newReservation')}
           >
-            <Plus className="w-4 h-4" /> Nueva reserva
+            <Plus className="w-4 h-4" /> {t('calendar.newReservation')}
           </Link>
         </div>
       </div>
@@ -257,16 +261,16 @@ export default function Calendar() {
       <div className="flex items-center gap-3 flex-wrap">
         {/* Room filter */}
         <div className="flex items-center gap-2">
-          <label htmlFor="room-filter" className="text-xs font-medium text-surface-600 dark:text-surface-400 whitespace-nowrap">
-            Habitación:
+          <label htmlFor="room-filter" className="text-xs font-semibold text-emerald-900/75 dark:text-emerald-200/75 whitespace-nowrap">
+            {t('calendar.roomFilter')}
           </label>
           <select
             id="room-filter"
             value={roomFilter}
             onChange={(e) => setRoomFilter(e.target.value)}
-            className="text-sm border border-surface-200 dark:border-surface-700 rounded-lg px-2.5 py-1.5 bg-white dark:bg-surface-800 text-surface-700 dark:text-surface-300 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+            className="km-input w-auto rounded-full px-3.5 py-1.5 text-sm"
           >
-            <option value="">Todas las habitaciones</option>
+            <option value="">{t('calendar.allRooms')}</option>
             {rooms.map(r => (
               <option key={r.id} value={r.id}>
                 {r.number} — {r.name}
@@ -277,21 +281,21 @@ export default function Calendar() {
 
         {/* Status filter */}
         <div className="flex items-center gap-2">
-          <label htmlFor="status-filter" className="text-xs font-medium text-surface-600 dark:text-surface-400 whitespace-nowrap">
-            Estado:
+          <label htmlFor="status-filter" className="text-xs font-semibold text-emerald-900/75 dark:text-emerald-200/75 whitespace-nowrap">
+            {t('calendar.statusFilter')}
           </label>
           <select
             id="status-filter"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="text-sm border border-surface-200 dark:border-surface-700 rounded-lg px-2.5 py-1.5 bg-white dark:bg-surface-800 text-surface-700 dark:text-surface-300 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+            className="km-input w-auto rounded-full px-3.5 py-1.5 text-sm"
           >
-            <option value="">Todos los estados</option>
-            <option value="PENDING">Pendiente</option>
-            <option value="CONFIRMED">Confirmada</option>
-            <option value="CHECKED_IN">Ocupada</option>
-            <option value="CHECKED_OUT">Completada</option>
-            <option value="CANCELLED">Cancelada</option>
+            <option value="">{t('calendar.allStatuses')}</option>
+            <option value="PENDING">{t('calendar.pending')}</option>
+            <option value="CONFIRMED">{t('calendar.confirmed')}</option>
+            <option value="CHECKED_IN">{t('calendar.occupied')}</option>
+            <option value="CHECKED_OUT">{t('calendar.completed')}</option>
+            <option value="CANCELLED">{t('calendar.cancelled')}</option>
           </select>
         </div>
 
@@ -299,30 +303,32 @@ export default function Calendar() {
         {hasActiveFilters && (
           <button
             onClick={() => { setRoomFilter(''); setStatusFilter(''); }}
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+            className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 transition-colors"
           >
-            <X className="w-3.5 h-3.5" /> Limpiar filtros
+            <X className="w-3.5 h-3.5" /> {t('calendar.clearFilters')}
           </button>
         )}
 
         {/* Active filter count */}
         {hasActiveFilters && (
-          <span className="text-xs text-surface-500 dark:text-surface-400">
-            ({reservations.length} reserva{reservations.length !== 1 ? 's' : ''} encontrada{reservations.length !== 1 ? 's' : ''})
+          <span className="text-xs text-emerald-800/70 dark:text-emerald-200/70">
+            {reservations.length === 1
+              ? t('calendar.foundReservations', { count: reservations.length })
+              : t('calendar.foundReservationsPlural', { count: reservations.length })}
           </span>
         )}
       </div>
 
       {/* Legend */}
-      <div className="flex items-center gap-4 text-xs text-surface-600 dark:text-surface-400" role="list" aria-label="Leyenda del calendario">
+      <div className="flex items-center gap-4 text-xs font-medium text-emerald-900/75 dark:text-emerald-200/75" role="list">
         <div className="flex items-center gap-1.5" role="listitem">
-          <div className="w-3 h-3 rounded-sm bg-emerald-500" aria-hidden="true" /> Entrada
+          <div className="w-3 h-3 rounded-full bg-emerald-500" aria-hidden="true" /> {t('calendar.legendCheckin')}
         </div>
         <div className="flex items-center gap-1.5" role="listitem">
-          <div className="w-3 h-3 rounded-sm bg-amber-500" aria-hidden="true" /> Salida
+          <div className="w-3 h-3 rounded-full bg-amber-500" aria-hidden="true" /> {t('calendar.legendCheckout')}
         </div>
         <div className="flex items-center gap-1.5" role="listitem">
-          <div className="w-3 h-3 rounded-sm bg-surface-400" aria-hidden="true" /> Bloqueado
+          <div className="w-3 h-3 rounded-full bg-surface-400" aria-hidden="true" /> {t('calendar.legendBlocked')}
         </div>
       </div>
 
@@ -331,12 +337,12 @@ export default function Calendar() {
         <CalendarSkeleton />
       ) : (
         <div
-          className="bg-white dark:bg-surface-800 rounded-2xl border border-surface-200 dark:border-surface-700 overflow-hidden relative"
+          className="km-card overflow-hidden relative"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Day headers */}
           <div className="grid grid-cols-7 border-b border-surface-200 dark:border-surface-700" role="row">
-            {['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(d => (
+            {t('calendar.weekdaysShort').map(d => (
               <div key={d} className="py-2.5 text-center text-xs font-semibold text-surface-500 dark:text-surface-400 uppercase tracking-wide" role="columnheader">
                 {d}
               </div>
@@ -344,7 +350,7 @@ export default function Calendar() {
           </div>
 
           {/* Days */}
-          <div className="grid grid-cols-7" role="grid" aria-label={`Calendario de ${format(currentMonth, 'MMMM yyyy', { locale: es })}`}>
+          <div className="grid grid-cols-7" role="grid" aria-label={format(currentMonth, 'MMMM yyyy', { locale: dateLocale })}>
             {days.map((day, idx) => {
               const dayReservations = getResForDay(day);
               const dayBlocked = getBlockedForDay(day);
@@ -360,7 +366,7 @@ export default function Calendar() {
                 <div key={idx}
                   className={`min-h-[110px] border-b border-r border-surface-100 dark:border-surface-700 p-1.5 ${!inMonth ? 'bg-surface-50 dark:bg-surface-900' : ''}`}
                   role="gridcell"
-                  aria-label={format(day, "EEEE, d 'de' MMMM", { locale: es })}
+                  aria-label={format(day, 'PPPP', { locale: dateLocale })}
                 >
                   {/* Day number */}
                   <div className={`w-7 h-7 flex items-center justify-center rounded-full text-xs font-medium mb-1 ${
@@ -410,10 +416,10 @@ export default function Calendar() {
                         className={`w-full flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-surface-100 dark:bg-surface-700 text-surface-600 dark:text-surface-400 hover:bg-surface-200 dark:hover:bg-surface-600 transition-colors ${
                           isOverflowOpen ? 'ring-2 ring-primary-400' : ''
                         }`}
-                        aria-label={`${overflowCount} reserva${overflowCount !== 1 ? 's' : ''} más`}
+                        aria-label={t('calendar.moreCount', { count: overflowCount })}
                       >
                         <Plus className="w-2.5 h-2.5 flex-shrink-0" />
-                        <span className="flex-1 text-left">{overflowCount} más</span>
+                        <span className="flex-1 text-left">{t('calendar.moreCount', { count: overflowCount })}</span>
                         {isOverflowOpen && <X className="w-2.5 h-2.5" />}
                       </button>
                     )}
@@ -422,7 +428,7 @@ export default function Calendar() {
                     {dayBlocked.map((b) => (
                       <div key={b.id}
                         className="flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-surface-200 dark:bg-surface-700 text-surface-600 dark:text-surface-400 truncate"
-                        title={`Hab. ${b.room?.number} · Bloqueado`}
+                        title={t('calendar.blockedTitle', { number: b.room?.number })}
                       >
                         <div className={`w-1 h-3 rounded-full flex-shrink-0 ${roomColor(b.room?.id)}`} />
                         {b.room?.number} ✕
@@ -447,7 +453,7 @@ export default function Calendar() {
           {reservations.length === 0 && blockedDates.length === 0 && !isLoading && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none" role="status" aria-live="polite">
               <div className="bg-white/80 dark:bg-surface-800/80 rounded-xl px-4 py-2 text-sm text-surface-500 dark:text-surface-400">
-                Sin reservas{hasActiveFilters ? ' con los filtros activos' : ' este mes'}
+                {hasActiveFilters ? t('calendar.emptyFiltered') : t('calendar.emptyMonth')}
               </div>
             </div>
           )}

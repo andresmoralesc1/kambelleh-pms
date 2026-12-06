@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
+import { useLanguage } from './LanguageContext';
 
 // Socket.IO client that auto-connects on mount and sends httpOnly cookies
 // No localStorage token — auth is handled by the cookie mechanism
@@ -7,6 +8,11 @@ import { io } from 'socket.io-client';
 const SocketContext = createContext(null);
 
 export function SocketProvider({ children }) {
+  const { t } = useLanguage();
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
   const [socket, setSocket] = useState(null);
   const [isConnected, setIsConnected] = useState(false);
   const [connectionError, setConnectionError] = useState(null);
@@ -37,9 +43,9 @@ export function SocketProvider({ children }) {
     socketInstance.on('connect_error', (err) => {
       setIsConnected(false);
       if (err.message === 'No autenticado' || err.message === 'Token inválido' || err.message === 'La sesión ha expirado') {
-        setConnectionError('Sesión no válida. Por favor, inicia sesión de nuevo.');
+        setConnectionError(tRef.current('common.socketInvalidSession'));
       } else {
-        setConnectionError('Error de conexión en tiempo real.');
+        setConnectionError(tRef.current('common.socketConnError'));
       }
     });
 

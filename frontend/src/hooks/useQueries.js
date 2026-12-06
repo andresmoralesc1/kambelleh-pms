@@ -542,7 +542,7 @@ export function useGuestCancelReservation() {
   const qc = useQueryClient();
   const { t } = useLanguage();
   return useMutation({
-    mutationFn: guestCancelReservation,
+    mutationFn: api.guestCancelReservation,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['reservations'] });
       toast.success(t('toasts.cancelRequested'));

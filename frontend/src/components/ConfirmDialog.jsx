@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { AlertTriangle } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 
 export function useConfirm() {
   const [confirmState, setConfirmState] = useState(null);
@@ -18,34 +19,36 @@ export function useConfirm() {
     setConfirmState(null);
   };
 
-  return { confirm, ConfirmDialog: ConfirmDialog({ confirmState, handleConfirm, handleCancel }), confirmState };
+  return { confirm, ConfirmDialog: ConfirmDialog({ confirmState, onConfirm: handleConfirm, onCancel: handleCancel }), confirmState };
 }
 
 export function ConfirmDialog({ confirmState, onConfirm, onCancel }) {
-  if (!confirmState) return null;
+  const { t } = useLanguage();
   const dialogRef = useRef(null);
   useEffect(() => {
+    if (!confirmState) return undefined;
     const previousFocus = document.activeElement;
     const firstButton = dialogRef.current?.querySelector('button');
     firstButton?.focus();
     return () => previousFocus?.focus();
   }, [confirmState]);
-  const { title = '¿Estás seguro?', message = 'Esta acción no se puede deshacer.', confirmLabel = 'Eliminar', confirmVariant = 'danger' } = confirmState;
+  if (!confirmState) return null;
+  const { title = t('common.confirmDefaultTitle'), message = t('common.confirmDefaultMessage'), confirmLabel = t('common.delete'), confirmVariant = 'danger' } = confirmState;
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-[90] p-4" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
-      <div ref={dialogRef} className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-6 modal-enter" tabIndex="-1">
+    <div className="fixed inset-0 bg-emerald-950/40 backdrop-blur-[2px] flex items-center justify-center z-[90] p-4" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+      <div ref={dialogRef} className="km-modal w-full max-w-sm p-6" tabIndex="-1">
         <div className="flex items-center gap-3 mb-4">
           <div className={`w-10 h-10 rounded-full flex items-center justify-center ${confirmVariant === 'danger' ? 'bg-red-100' : 'bg-primary-100'}`}>
             <AlertTriangle className={`w-5 h-5 ${confirmVariant === 'danger' ? 'text-red-600' : 'text-primary-600'}`} />
           </div>
-          <h2 id="confirm-title" className="text-lg font-bold text-surface-900">{title}</h2>
+          <h2 id="confirm-title" className="text-lg font-bold text-surface-900 dark:text-surface-100">{title}</h2>
         </div>
-        <p className="text-sm text-surface-600 mb-6">{message}</p>
+        <p className="text-sm text-surface-600 dark:text-surface-300 mb-6">{message}</p>
         <div className="flex gap-3 justify-end">
           <button onClick={onCancel}
-            className="px-4 py-2 rounded-xl border border-surface-200 text-surface-700 text-sm font-medium hover:bg-surface-50 active:scale-[0.97] transition-all duration-150 focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2">
-            Cancelar
+            className="km-btn-ghost px-4 py-2 text-sm">
+            {t('common.cancel')}
           </button>
           <button onClick={onConfirm}
             className={`px-4 py-2 rounded-xl text-white text-sm font-medium active:scale-[0.97] transition-all duration-150 focus-visible:ring-2 focus-visible:ring-offset-2 ${

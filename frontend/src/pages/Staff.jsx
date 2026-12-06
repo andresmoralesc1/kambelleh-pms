@@ -54,7 +54,7 @@ function UserModal({ user, onClose }) {
 
     try {
       if (isEditing) {
-        const { password: _password, ...updateData } = form;
+        const updateData = { name: form.name, email: form.email, role: form.role };
         await updateUser.mutateAsync({ id: user.id, data: updateData });
         toast.success(t('staff.updatedToast'));
       } else {

@@ -48,10 +48,33 @@ app.use(compress());
 // Trust proxy (for rate limiting behind nginx)
 app.set('trust proxy', 1);
 
+// CORS: allow multiple origins (comma-separated in FRONTEND_URL env var)
+function parseAllowedOrigins() {
+  const env = process.env.FRONTEND_URL || 'http://localhost:5173';
+  const origins = env.split(',').map(o => o.trim()).filter(Boolean);
+
+  if (process.env.NODE_ENV === 'production') {
+    for (const origin of origins) {
+      if (origin.includes('*')) {
+        console.error(`[CORS] Bloqueo: FRONTEND_URL contiene wildcard '${origin}' — esto expondría credenciales a subdominios no esperados. Usar dominios exactos en producción.`);
+        process.exit(1);
+      }
+      if (!origin.includes('.') || origin.startsWith('.')) {
+        console.error(`[CORS] Bloqueo: FRONTEND_URL '${origin}' no parece un dominio válido en producción.`);
+        process.exit(1);
+      }
+    }
+  }
+
+  return origins;
+}
+
+const allowedOrigins = parseAllowedOrigins();
+
 // Initialize Socket.IO
 const io = new SocketIOServer(server, {
   cors: {
-    origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+    origin: allowedOrigins,
     credentials: true,
   },
 });
@@ -103,7 +126,7 @@ app.use(helmet({
       styleSrcElem: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
       imgSrc: ["'self'", "data:", "https:"],
       fontSrc: ["'self'", "https://fonts.gstatic.com"],
-      connectSrc: ["'self'", process.env.FRONTEND_URL || 'http://localhost:5173'],
+      connectSrc: ["'self'", ...allowedOrigins, ...allowedOrigins.map(o => o.replace(/^http/, 'ws'))],
       frameSrc: ["'none'"],
       objectSrc: ["'none'"],
     },
@@ -111,31 +134,7 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
   crossOriginResourcePolicy: { policy: "cross-origin" },
 }));
-// CORS: allow multiple origins (comma-separated in FRONTEND_URL env var)
-function parseAllowedOrigins() {
-  const env = process.env.FRONTEND_URL || 'http://localhost:5173';
-  const origins = env.split(',').map(o => o.trim());
 
-  // Reject wildcards in production — they introduce security risk
-  // because cookies would be sent to any subdomain matching the pattern
-  if (process.env.NODE_ENV === 'production') {
-    for (const origin of origins) {
-      if (origin.includes('*')) {
-        console.error(`[CORS] Bloqueo: FRONTEND_URL contiene wildcard '${origin}' — esto expondría credenciales a subdominios no esperados. Usar dominios exactos en producción.`);
-        process.exit(1);
-      }
-      // Validate it looks like a real domain (has TLD, no suspicious patterns)
-      if (!origin.includes('.') || origin.startsWith('.')) {
-        console.error(`[CORS] Bloqueo: FRONTEND_URL '${origin}' no parece un dominio válido en producción.`);
-        process.exit(1);
-      }
-    }
-  }
-
-  return origins;
-}
-
-const allowedOrigins = parseAllowedOrigins();
 app.use(cors({
   origin: allowedOrigins.length > 1 ? allowedOrigins : allowedOrigins[0],
   credentials: true,
