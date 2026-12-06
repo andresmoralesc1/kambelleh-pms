@@ -28,6 +28,15 @@ export default function WebChatWidget({ propertyName = 'Kambelleh' }) {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, open]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
   const sendText = async (textToSend) => {
     const clean = textToSend.trim();
     if (!clean || sending) return;

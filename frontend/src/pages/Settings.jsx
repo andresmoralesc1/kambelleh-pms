@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   Settings as SettingsIcon, Save, Loader2, Building2, Clock, Coins,
-  Bell, MessageSquare, CreditCard, Link2, ChevronDown, ChevronUp,
+  Bell, CreditCard, Link2, ChevronDown, ChevronUp,
   AlertCircle, CheckCircle2
 } from 'lucide-react';
 import { useSettings, useUpdateSettings } from '../hooks/useQueries';
@@ -213,7 +213,7 @@ export default function Settings() {
       setSaveStatus('success');
       setTimeout(() => setSaveStatus(null), 3000);
       toast.success(t('settings.savedSuccess'));
-    } catch (err) {
+    } catch {
       setSaveStatus('error');
       setTimeout(() => setSaveStatus(null), 3000);
       toast.error(t('settings.saveError'));

@@ -441,7 +441,7 @@ export default function Home() {
       </section>
 
       {/* 6. Footer */}
-      <footer className="border-t border-emerald-900/10 bg-transparent px-5 py-10 dark:border-emerald-500/20 sm:px-8">
+      <footer className="border-t border-emerald-900/10 bg-transparent px-5 py-10 pb-24 dark:border-emerald-500/20 sm:px-8 sm:pb-10">
         <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
           <div className="flex items-center gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-b from-emerald-600 to-emerald-900 text-[#eef6f1] shadow-sm">

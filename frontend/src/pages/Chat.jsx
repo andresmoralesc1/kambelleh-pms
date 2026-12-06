@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   MessageSquare, Send, Bot, Sparkles, Search, Settings2, Plus,
   CheckCircle2, Globe, Phone, Camera, Share2, Music2, Home as HomeIcon,
-  Copy, Check, X, Loader2, RefreshCw
+  Copy, Check, X, Loader2, RefreshCw, ArrowLeft
 } from 'lucide-react';
 import * as api from '../api';
 import { useSocket } from '../context/SocketContext';
@@ -131,6 +131,17 @@ export default function Chat() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length]);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setShowConfig(false);
+        setShowTestModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   // Real-time Socket.IO updates
   useEffect(() => {
@@ -333,7 +344,7 @@ export default function Chat() {
       {/* Main Inbox Split Layout */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Conversation List */}
-        <div className="km-card flex h-[560px] flex-col overflow-hidden lg:col-span-4">
+        <div className={`km-card h-[560px] flex-col overflow-hidden lg:col-span-4 ${selectedId ? 'hidden lg:flex' : 'flex'}`}>
           <div className="space-y-2.5 border-b border-emerald-900/10 p-3.5 dark:border-emerald-500/15">
             <div className="relative">
               <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-700/50" />
@@ -448,7 +459,7 @@ export default function Chat() {
         </div>
 
         {/* Active Conversation Thread */}
-        <div className="km-card flex h-[560px] flex-col overflow-hidden lg:col-span-8">
+        <div className={`km-card h-[560px] flex-col overflow-hidden lg:col-span-8 ${selectedId ? 'flex' : 'hidden lg:flex'}`}>
           {!activeConv ? (
             <div className="flex h-full flex-col items-center justify-center p-8 text-center">
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 dark:bg-emerald-950/60">
@@ -463,7 +474,15 @@ export default function Chat() {
             <>
               {/* Thread Header */}
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-900/10 px-4 py-3 dark:border-emerald-500/15">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => { setSelectedId(null); setActiveConv(null); }}
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-900/10 text-emerald-800 hover:bg-emerald-50 dark:border-emerald-500/20 dark:text-emerald-200 lg:hidden"
+                    aria-label="Volver a conversaciones"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                  </button>
                   <div>
                     <div className="flex items-center gap-2">
                       <h2 className="font-bold text-emerald-950 dark:text-emerald-50">
@@ -560,11 +579,28 @@ export default function Chat() {
                 <div ref={bottomRef} />
               </div>
 
-              {/* Composer */}
-              <form
-                onSubmit={handleSend}
-                className="flex items-center gap-2 border-t border-emerald-900/10 p-3 dark:border-emerald-500/15"
-              >
+              {/* Quick replies + Composer */}
+              <div className="border-t border-emerald-900/10 dark:border-emerald-500/15">
+                <div className="flex flex-wrap gap-1.5 px-3 pt-2.5">
+                  {[
+                    '¡Hola! El check-in es desde las 14:00 y check-out hasta las 10:00.',
+                    'Claro, dime tus fechas y número de huéspedes para verificar disponibilidad.',
+                    'Con gusto, ya mismo reviso tu reserva.',
+                  ].map((tpl) => (
+                    <button
+                      key={tpl}
+                      type="button"
+                      onClick={() => setDraft(tpl)}
+                      className="rounded-full border border-emerald-900/10 bg-emerald-50/70 px-2.5 py-1 text-[11px] font-medium text-emerald-900 hover:bg-emerald-100 dark:border-emerald-500/20 dark:bg-emerald-950/50 dark:text-emerald-100"
+                    >
+                      {tpl.slice(0, 34)}…
+                    </button>
+                  ))}
+                </div>
+                <form
+                  onSubmit={handleSend}
+                  className="flex items-center gap-2 p-3"
+                >
                 <input
                   type="text"
                   value={draft}
@@ -572,15 +608,16 @@ export default function Chat() {
                   placeholder={`Responder a ${activeConv.contactName} por ${activeConv.channel}...`}
                   className="km-input flex-1 py-2.5 text-sm"
                 />
-                <button
-                  type="submit"
-                  disabled={!draft.trim() || sending}
-                  className="km-btn-primary px-4 py-2.5"
-                >
-                  {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                  Enviar
-                </button>
-              </form>
+                  <button
+                    type="submit"
+                    disabled={!draft.trim() || sending}
+                    className="km-btn-primary px-4 py-2.5"
+                  >
+                    {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                    Enviar
+                  </button>
+                </form>
+              </div>
             </>
           )}
         </div>
