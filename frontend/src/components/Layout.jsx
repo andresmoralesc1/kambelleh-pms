@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Outlet, NavLink, Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion, MotionConfig } from 'framer-motion';
 import {
   LayoutDashboard, Calendar, DoorOpen, BookCheck, Users, LogOut,
-  Palmtree, Menu, X, Sun, Moon, BarChart2, SprayCan, Settings, Link as LinkIcon, Plus, MessageSquare
+  Palmtree, Menu, X, Sun, Moon, BarChart2, SprayCan, Settings, Link as LinkIcon, Plus, MessageSquare, History, Search
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -11,6 +11,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useDashboardStats, useSettings } from '../hooks/useQueries';
 import LanguageSwitcher from './LanguageSwitcher';
 import WebChatWidget from './WebChatWidget';
+import CommandPalette from './CommandPalette';
 
 export default function Layout() {
   const { user, logout } = useAuth();
@@ -19,6 +20,18 @@ export default function Layout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const { data: statsData } = useDashboardStats();
   const { data: settings } = useSettings();
@@ -32,6 +45,7 @@ export default function Layout() {
   // Role-based visibility
   const canSeeAnalytics = ['ADMIN', 'MANAGER'].includes(user?.role);
   const canSeeChannels = user?.role === 'ADMIN';
+  const canSeeActivity = ['ADMIN', 'MANAGER'].includes(user?.role);
   const canSeeSettings = user?.role === 'ADMIN';
   const canSeeStaff = user?.role === 'ADMIN';
 
@@ -68,13 +82,14 @@ export default function Layout() {
         { to: '/housekeeping', icon: SprayCan, label: t('nav.housekeeping') },
       ],
     },
-    ...(canSeeChannels || canSeeSettings || canSeeStaff
+    ...(canSeeChannels || canSeeActivity || canSeeSettings || canSeeStaff
       ? [
           {
             id: 'system',
             label: t('nav.groupSystem'),
             items: [
               ...(canSeeChannels ? [{ to: '/channels', icon: LinkIcon, label: t('nav.channels') }] : []),
+              ...(canSeeActivity ? [{ to: '/activity', icon: History, label: t('nav.activity') }] : []),
               ...(canSeeSettings ? [{ to: '/settings', icon: Settings, label: t('nav.settings') }] : []),
               ...(canSeeStaff ? [{ to: '/staff', icon: Users, label: t('nav.staff') }] : []),
             ],
@@ -139,6 +154,23 @@ export default function Layout() {
               aria-label={t('common.closeNav')}
             >
               <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Quick Search / Command Palette Trigger */}
+          <div className="px-3.5 pt-3">
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="flex w-full items-center justify-between rounded-xl border border-emerald-950/10 bg-emerald-50/50 px-3 py-2 text-xs text-emerald-900/70 transition-colors hover:bg-emerald-50 dark:border-emerald-500/20 dark:bg-emerald-950/40 dark:text-emerald-200/75"
+            >
+              <span className="flex items-center gap-2">
+                <Search className="h-3.5 w-3.5" />
+                {t('common.search')}
+              </span>
+              <kbd className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-emerald-800/70 shadow-sm dark:bg-emerald-900 dark:text-emerald-200">
+                Ctrl+K
+              </kbd>
             </button>
           </div>
 
@@ -314,6 +346,7 @@ export default function Layout() {
           </main>
         </div>
         <WebChatWidget propertyName={brandName} />
+        <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} userRole={user?.role} />
       </div>
     </MotionConfig>
   );

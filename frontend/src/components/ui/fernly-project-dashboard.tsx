@@ -141,6 +141,20 @@ export interface FernlyDashboardProps {
   userName?: string;
   theme?: Theme;
   className?: string;
+  liveStats?: {
+    totalRooms?: number;
+    occupiedToday?: number;
+    occupancyRate?: number;
+    arrivalsToday?: number;
+    departuresToday?: number;
+    pendingReservations?: number;
+    totalReservations?: number;
+    checkedOutCount?: number;
+    staffOnShift?: Array<{ id: string; name: string; role: string }>;
+    upcomingArrivals?: Array<{ id: string; checkIn: string; guest?: { name: string }; room?: { number: string; name?: string } }>;
+    arrivals?: Array<{ id: string; checkIn: string; guest?: { name: string }; room?: { number: string; name?: string } }>;
+  };
+  liveRooms?: Array<{ id: string; number: string; name: string; status: string }>;
   onNavigate?: (path: string) => void;
 }
 
@@ -918,12 +932,13 @@ function Digit({ d }: { d: number }) {
   );
 }
 
-function Gauge({ stats }: { stats: Stats }) {
+function Gauge({ stats, occupancyPctOverride }: { stats: Stats; occupancyPctOverride?: number }) {
   const { t } = useLanguage();
   const raw = useId();
   const pid = `fy-hatch-${raw.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const share = (k: "ended" | "running" | "pending") => (stats.total ? (stats[k] / stats.total) * 100 : 0);
-  const pct = useCountUp(Math.round(share("ended")), { duration: 1.3, delay: 0.5 });
+  const targetPct = typeof occupancyPctOverride === "number" ? occupancyPctOverride : Math.round(share("ended"));
+  const pct = useCountUp(targetPct, { duration: 1.3, delay: 0.5 });
   let at = 0;
   const segs = (["ended", "running", "pending"] as const).map((k) => {
     const len = share(k);
@@ -969,6 +984,9 @@ function Gauge({ stats }: { stats: Stats }) {
 interface DashProps {
   q: string;
   stats: Stats;
+  gaugeStats: Stats;
+  occupancyRate?: number;
+  featuredArrival: { guestName: string; roomLabel: string } | null;
   projects: Project[];
   team: Member[];
   today: Date;
@@ -982,7 +1000,7 @@ interface DashProps {
   onNavigate: (path: string) => void;
 }
 
-function DashboardView({ q, stats, projects, team, today, elapsed, running, lastShiftLabel, meetingFor, onTracker, onMeeting, onDialog, onNavigate }: DashProps) {
+function DashboardView({ q, stats, gaugeStats, occupancyRate, featuredArrival, projects, team, today, elapsed, running, lastShiftLabel, meetingFor, onTracker, onMeeting, onDialog, onNavigate }: DashProps) {
   const { t, intlLocale } = useLanguage();
   const reduce = useReducedMotion();
   const plist = projects.filter((p) => !q || p.name.toLowerCase().includes(q));
@@ -1015,7 +1033,9 @@ function DashboardView({ q, stats, projects, team, today, elapsed, running, last
 
         <Card area="re" className="flex flex-col" label={t("dashboard.reminders")}>
           <CardTitle>{t("dashboard.specialArrivalToday")}</CardTitle>
-          <p className="mt-5 text-[21px] font-semibold leading-[1.15] tracking-[-0.025em] text-[var(--fy-text)] xl:text-[22px]">Camila Restrepo · Suite Palmera</p>
+          <p className="mt-5 text-[21px] font-semibold leading-[1.15] tracking-[-0.025em] text-[var(--fy-text)] xl:text-[22px]">
+            {featuredArrival ? `${featuredArrival.guestName} · ${featuredArrival.roomLabel}` : t("dashboard.noMatchingRooms")}
+          </p>
           <p className="mb-5 mt-2 text-[14px] text-muted-foreground">
             {t("dashboard.estimatedCheckin")} <time dateTime="14:00">02.00 pm</time> - <time dateTime="16:00">04.00 pm</time>
           </p>
@@ -1161,7 +1181,7 @@ function DashboardView({ q, stats, projects, team, today, elapsed, running, last
 
         <Card area="pg" className="flex flex-col" label={t("dashboard.hostelOccupancy")}>
           <CardTitle>{t("dashboard.hostelOccupancy")}</CardTitle>
-          <Gauge stats={stats} />
+          <Gauge stats={gaugeStats} occupancyPctOverride={occupancyRate} />
           <ul className="mt-5 flex flex-wrap justify-center gap-x-4 gap-y-2 text-[13px] text-muted-foreground">
             <li className="inline-flex items-center gap-2">
               <span aria-hidden="true" className="h-4 w-4 rounded-full bg-[var(--fy-700)]" />
@@ -2435,6 +2455,8 @@ export default function FernlyDashboard({
   userName = "Andrés Morales",
   theme: themeProp = "light",
   className = "",
+  liveStats,
+  liveRooms,
   onNavigate,
 }: FernlyDashboardProps) {
   const { t } = useLanguage();
@@ -2455,6 +2477,45 @@ export default function FernlyDashboard({
   const [projects, setProjects] = useState<Project[]>(SEED_PROJECTS);
   const [team, setTeam] = useState<Member[]>(SEED_TEAM);
   const [stats, setStats] = useState<Stats>({ total: 19, ended: 2, running: 5, pending: 3 });
+
+  useEffect(() => {
+    if (!liveStats) return;
+    setStats({
+      total: liveStats.totalReservations ?? 0,
+      ended: liveStats.departuresToday ?? 0,
+      running: liveStats.occupiedToday ?? 0,
+      pending: liveStats.pendingReservations ?? 0,
+    });
+    if (Array.isArray(liveStats.staffOnShift) && liveStats.staffOnShift.length > 0) {
+      const roleMap: Record<string, string> = {
+        ADMIN: t("staff.roleAdmin"),
+        MANAGER: t("staff.roleManager"),
+        RECEPCIONIST: t("staff.roleReceptionist"),
+      };
+      setTeam(
+        liveStats.staffOnShift.map((u, idx) => ({
+          id: u.id,
+          name: u.name,
+          tint: TINTS[idx % TINTS.length],
+          task: roleMap[u.role] || u.role,
+          state: idx === 0 ? "done" : "prog",
+        }))
+      );
+    }
+  }, [liveStats, t]);
+
+  useEffect(() => {
+    if (!Array.isArray(liveRooms) || liveRooms.length === 0) return;
+    const picos: Pico[] = ["api", "flow", "dash", "speed", "qa", "new"];
+    setProjects(
+      liveRooms.slice(0, 6).map((r, idx) => ({
+        id: r.id,
+        name: `${r.name} (#${r.number})`,
+        due: idx,
+        pico: picos[idx % picos.length],
+      }))
+    );
+  }, [liveRooms]);
   const [tracker, setTracker] = useState<{ acc: number; since: number | null }>(() => {
     try {
       const saved = localStorage.getItem("km_frontdesk_shift");
@@ -2699,6 +2760,21 @@ export default function FernlyDashboard({
             <DashboardView
               q={q}
               stats={stats}
+              gaugeStats={{
+                total: liveStats?.totalRooms || 1,
+                ended: liveStats?.occupiedToday || 0,
+                running: liveStats?.arrivalsToday || 0,
+                pending: Math.max(0, (liveStats?.totalRooms || 0) - (liveStats?.occupiedToday || 0) - (liveStats?.arrivalsToday || 0)),
+              }}
+              occupancyRate={liveStats?.occupancyRate}
+              featuredArrival={(() => {
+                const next = liveStats?.arrivals?.[0] || liveStats?.upcomingArrivals?.[0];
+                if (!next) return null;
+                return {
+                  guestName: next.guest?.name || "Huésped",
+                  roomLabel: next.room?.name || `#${next.room?.number || ""}`,
+                };
+              })()}
               projects={projects}
               team={team}
               today={today}

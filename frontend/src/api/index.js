@@ -151,5 +151,9 @@ export const checkWaitlistAvailability = (params) => api.get('/waitlist/check-av
 // Reservations - extended
 export const cancelReservation = (id) => api.post(`/reservations/${id}/cancel`);
 export const recordDeposit = (id, data) => api.post(`/reservations/${id}/deposit`, data);
+export const downloadReservationInvoice = (id) => api.get(`/reservations/${id}/invoice`, { responseType: 'blob' });
+
+// Activity Logs
+export const getActivityLogs = (params) => api.get('/activity-logs', { params });
 
 export default api;

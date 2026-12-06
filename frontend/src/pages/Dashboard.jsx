@@ -4,7 +4,7 @@ import FernlyDashboard from '../components/ui/fernly-project-dashboard';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
-import { useSettings } from '../hooks/useQueries';
+import { useSettings, useDashboardStats, useRooms } from '../hooks/useQueries';
 
 // Deterministic room color by index (required by Calendar.jsx)
 const ROOM_COLOR_CLASSES = [
@@ -21,6 +21,8 @@ export default function Dashboard() {
   const { t } = useLanguage();
   const navigate = useNavigate();
   const { data: settings } = useSettings();
+  const { data: statsData } = useDashboardStats();
+  const { data: roomsData } = useRooms();
 
   useEffect(() => {
     document.title = t('dashboard.pageTitle');
@@ -33,6 +35,8 @@ export default function Dashboard() {
         locationLabel={settings?.property_address || t('common.location')}
         userName={user?.name || "Andrés Morales"}
         theme={dark ? "dark" : "light"}
+        liveStats={statsData?.stats}
+        liveRooms={roomsData?.rooms}
         onNavigate={(path) => navigate(path)}
       />
     </div>

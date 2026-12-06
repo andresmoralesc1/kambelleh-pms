@@ -40,6 +40,9 @@ export default function Home() {
   const propertyName = publicSettings?.property_name || t("home.title");
   const shouldReduceMotion = useReducedMotion();
   const [activeSection, setActiveSection] = useState<string>("#programa");
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const tomorrowStr = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const [quickSearch, setQuickSearch] = useState({ checkIn: todayStr, checkOut: tomorrowStr, guests: 2 });
 
   useEffect(() => {
     document.title = t("home.pageTitle");
@@ -364,11 +367,69 @@ export default function Home() {
         </div>
       </section>
 
-      {/* 5. Portales de acceso */}
+      {/* 5. Portales de acceso + Buscador rápido */}
       <section
         id="portales"
         className="mx-auto max-w-7xl px-5 py-20 sm:px-8 md:py-28"
       >
+        {/* Quick Booking Search Bar */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            navigate(
+              `/booking?checkIn=${quickSearch.checkIn}&checkOut=${quickSearch.checkOut}&guests=${quickSearch.guests}`
+            );
+          }}
+          className="km-card mb-14 grid grid-cols-1 items-end gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4"
+        >
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-emerald-800/75 dark:text-emerald-200/75">
+              {t("reservations.colCheckIn")}
+            </label>
+            <input
+              type="date"
+              required
+              min={todayStr}
+              value={quickSearch.checkIn}
+              onChange={(e) => setQuickSearch((p) => ({ ...p, checkIn: e.target.value }))}
+              className="km-input text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-emerald-800/75 dark:text-emerald-200/75">
+              {t("reservations.colCheckOut")}
+            </label>
+            <input
+              type="date"
+              required
+              min={quickSearch.checkIn}
+              value={quickSearch.checkOut}
+              onChange={(e) => setQuickSearch((p) => ({ ...p, checkOut: e.target.value }))}
+              className="km-input text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-emerald-800/75 dark:text-emerald-200/75">
+              {t("booking.guestsLabel")}
+            </label>
+            <select
+              value={quickSearch.guests}
+              onChange={(e) => setQuickSearch((p) => ({ ...p, guests: Number(e.target.value) }))}
+              className="km-input text-sm"
+            >
+              {[1, 2, 3, 4, 5, 6].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button type="submit" className="km-btn-primary min-h-[44px] w-full justify-center">
+            {t("booking.searchBtn")}
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </form>
+
         <div className="mb-10 text-center">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-600 dark:text-emerald-300">
             {t("home.portalsEyebrow")}

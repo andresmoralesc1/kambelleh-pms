@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isSameDay, addMonths, subMonths, isToday, startOfWeek, endOfWeek } from 'date-fns';
 import { ChevronLeft, ChevronRight, Plus, Bed, Star, AlertTriangle, X, ExternalLink } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useDashboardCalendar, keys } from '../hooks/useQueries';
+import { useDashboardCalendar, useUpdateReservationStatus, keys } from '../hooks/useQueries';
 import { useSocket } from '../context/SocketContext';
 import { useLanguage } from '../context/LanguageContext';
 import { roomColor } from './Dashboard';
@@ -42,6 +42,7 @@ function StatusBadge({ status }) {
 
 function OverflowPopover({ reservations, day, onClose }) {
   const { t, dateLocale } = useLanguage();
+  const updateStatus = useUpdateReservationStatus();
   const popoverRef = useRef(null);
 
   useEffect(() => {
@@ -76,51 +77,77 @@ function OverflowPopover({ reservations, day, onClose }) {
           const isCheckIn = isSameDay(new Date(r.checkIn), day);
           const isCheckOut = isSameDay(new Date(r.checkOut), day);
           return (
-            <Link
+            <div
               key={r.id}
-              to={`/reservations?id=${r.id}`}
-              className="flex items-start gap-2.5 px-3 py-2.5 hover:bg-surface-50 dark:hover:bg-surface-700 transition-colors no-underline"
-              onClick={onClose}
+              className="px-3 py-2.5 hover:bg-surface-50 dark:hover:bg-surface-700 transition-colors"
             >
-              {/* Room color indicator */}
-              <div className={`w-1.5 h-10 rounded-full flex-shrink-0 mt-0.5 ${roomColor(r.room?.id)}`} />
+              <Link
+                to={`/reservations?id=${r.id}`}
+                className="flex items-start gap-2.5 no-underline"
+                onClick={onClose}
+              >
+                {/* Room color indicator */}
+                <div className={`w-1.5 h-10 rounded-full flex-shrink-0 mt-0.5 ${roomColor(r.room?.id)}`} />
 
-              {/* Info */}
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-semibold text-surface-800 dark:text-surface-200 truncate">
-                    {r.guest?.name}
-                  </span>
-                  {r.guest?.vip && <Star className="w-3 h-3 text-amber-400 flex-shrink-0 fill-amber-400" />}
-                  {r.guest?.blacklist && <AlertTriangle className="w-3 h-3 text-red-500 flex-shrink-0" />}
-                </div>
-
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  <Bed className="w-3 h-3 text-surface-400 dark:text-surface-500" />
-                  <span className="text-xs text-surface-600 dark:text-surface-400">
-                    Hab. {r.room?.number} {r.room?.name && `— ${r.room.name}`}
-                  </span>
-                </div>
-
-                {/* Check-in/out label */}
-                {(isCheckIn || isCheckOut) && (
-                  <div className={`mt-0.5 text-[10px] font-medium ${isCheckIn ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
-                    {isCheckIn ? t('calendar.checkInArrow') : t('calendar.checkOutArrow')} · {format(new Date(isCheckIn ? r.checkIn : r.checkOut), 'HH:mm')}
+                {/* Info */}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-semibold text-surface-800 dark:text-surface-200 truncate">
+                      {r.guest?.name}
+                    </span>
+                    {r.guest?.vip && <Star className="w-3 h-3 text-amber-400 flex-shrink-0 fill-amber-400" />}
+                    {r.guest?.blacklist && <AlertTriangle className="w-3 h-3 text-red-500 flex-shrink-0" />}
                   </div>
-                )}
-              </div>
 
-              {/* Right side: status + source */}
-              <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                <StatusBadge status={r.status} />
-                {r.source && r.source !== 'DIRECT' && (
-                  <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium ${SOURCE_BADGE[r.source] || 'bg-surface-100 dark:bg-surface-700 text-surface-600 dark:text-surface-400'}`}>
-                    {r.source}
-                  </span>
-                )}
-                <ExternalLink className="w-3 h-3 text-surface-300 dark:text-surface-600 mt-0.5" />
-              </div>
-            </Link>
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                    <Bed className="w-3 h-3 text-surface-400 dark:text-surface-500" />
+                    <span className="text-xs text-surface-600 dark:text-surface-400">
+                      Hab. {r.room?.number} {r.room?.name && `— ${r.room.name}`}
+                    </span>
+                  </div>
+
+                  {/* Check-in/out label */}
+                  {(isCheckIn || isCheckOut) && (
+                    <div className={`mt-0.5 text-[10px] font-medium ${isCheckIn ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                      {isCheckIn ? t('calendar.checkInArrow') : t('calendar.checkOutArrow')} · {format(new Date(isCheckIn ? r.checkIn : r.checkOut), 'HH:mm')}
+                    </div>
+                  )}
+                </div>
+
+                {/* Right side: status + source */}
+                <div className="flex flex-col items-end gap-1 flex-shrink-0">
+                  <StatusBadge status={r.status} />
+                  {r.source && r.source !== 'DIRECT' && (
+                    <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium ${SOURCE_BADGE[r.source] || 'bg-surface-100 dark:bg-surface-700 text-surface-600 dark:text-surface-400'}`}>
+                      {r.source}
+                    </span>
+                  )}
+                  <ExternalLink className="w-3 h-3 text-surface-300 dark:text-surface-600 mt-0.5" />
+                </div>
+              </Link>
+              {(r.status === 'PENDING' || r.status === 'CONFIRMED') && (
+                <div className="mt-2 flex gap-1.5 pl-4">
+                  {r.status === 'PENDING' && (
+                    <button
+                      type="button"
+                      disabled={updateStatus.isPending}
+                      onClick={() => updateStatus.mutate({ id: r.id, status: 'CONFIRMED' })}
+                      className="rounded-full bg-blue-600 px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-blue-700"
+                    >
+                      {t('reservations.confirmAction')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={updateStatus.isPending}
+                    onClick={() => updateStatus.mutate({ id: r.id, status: 'CHECKED_IN' })}
+                    className="rounded-full bg-emerald-600 px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-emerald-700"
+                  >
+                    {t('reservations.checkinAction')}
+                  </button>
+                </div>
+              )}
+            </div>
           );
         })}
       </div>

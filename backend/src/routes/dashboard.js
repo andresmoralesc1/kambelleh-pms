@@ -24,17 +24,20 @@ router.get('/stats', authenticate, async (req, res, next) => {
       revenueResult,
       pendingReservations,
       upcomingArrivals,
+      totalReservations,
+      checkedOutCount,
+      staffOnShift,
     ] = await Promise.all([
       prisma.room.count(),
       prisma.reservation.count({ where: { status: 'CHECKED_IN' } }),
       prisma.reservation.findMany({
         where: { checkIn: { gte: todayStart, lte: todayEnd }, status: { in: ['PENDING', 'CONFIRMED'] } },
-        include: { guest: { select: { name: true } }, room: { select: { number: true } } },
+        include: { guest: { select: { name: true } }, room: { select: { number: true, name: true } } },
         orderBy: { checkIn: 'asc' },
       }),
       prisma.reservation.findMany({
         where: { checkOut: { gte: todayStart, lte: todayEnd }, status: 'CHECKED_IN' },
-        include: { guest: { select: { name: true } }, room: { select: { number: true } } },
+        include: { guest: { select: { name: true } }, room: { select: { number: true, name: true } } },
         orderBy: { checkOut: 'asc' },
       }),
       prisma.payment.aggregate({
@@ -43,9 +46,18 @@ router.get('/stats', authenticate, async (req, res, next) => {
       }),
       prisma.reservation.count({ where: { status: { in: ['PENDING', 'CONFIRMED'] } } }),
       prisma.reservation.findMany({
-        where: { checkIn: { gt: today }, status: { in: ['PENDING', 'CONFIRMED'] } },
-        take: 5, include: { guest: { select: { name: true } }, room: { select: { number: true } } },
+        where: { checkIn: { gte: todayStart }, status: { in: ['PENDING', 'CONFIRMED'] } },
+        take: 6,
+        include: { guest: { select: { name: true } }, room: { select: { number: true, name: true } } },
         orderBy: { checkIn: 'asc' },
+      }),
+      prisma.reservation.count({ where: { status: { not: 'CANCELLED' } } }),
+      prisma.reservation.count({ where: { status: 'CHECKED_OUT' } }),
+      prisma.user.findMany({
+        where: { role: { in: ['ADMIN', 'MANAGER', 'RECEPCIONIST'] } },
+        select: { id: true, name: true, role: true },
+        orderBy: { createdAt: 'asc' },
+        take: 6,
       }),
     ]);
 
@@ -58,6 +70,9 @@ router.get('/stats', authenticate, async (req, res, next) => {
         departuresToday: departuresToday.length,
         revenueThisMonth: revenueResult._sum.amount || 0,
         pendingReservations,
+        totalReservations,
+        checkedOutCount,
+        staffOnShift,
         upcomingArrivals,
         arrivals: arrivalsToday,
         departures: departuresToday,

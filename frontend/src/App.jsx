@@ -26,6 +26,7 @@ const BookingPage     = lazy(() => import('./pages/BookingPage'));
 const GuestPortal     = lazy(() => import('./pages/GuestPortal'));
 const GuestDashboard = lazy(() => import('./pages/GuestDashboard'));
 const Chat            = lazy(() => import('./pages/Chat'));
+const ActivityLogs    = lazy(() => import('./pages/ActivityLogs'));
 const LegalPage       = lazy(() => import('./pages/LegalPage'));
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30000, retry: 1 } } });
@@ -118,6 +119,10 @@ export default function App() {
                     <Route
                       path="channels"
                       element={<Suspense fallback={<PageLoader />}><ChannelManager /></Suspense>}
+                    />
+                    <Route
+                      path="activity"
+                      element={<Suspense fallback={<PageLoader />}><ErrorBoundary><ActivityLogs /></ErrorBoundary></Suspense>}
                     />
                     <Route
                       path="staff"

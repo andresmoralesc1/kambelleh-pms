@@ -4,6 +4,8 @@ import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import LanguageSwitcher from '../components/LanguageSwitcher';
+import WebChatWidget from '../components/WebChatWidget';
+import { usePublicSettings } from '../hooks/useQueries';
 import { guestRegister } from '../api';
 import { useToast } from '../components/ToastProvider';
 
@@ -15,6 +17,8 @@ export default function GuestPortal() {
   const [showPassword, setShowPassword] = useState(false);
   const { login: authLogin } = useAuth();
   const { t } = useLanguage();
+  const { data: publicSettings } = usePublicSettings();
+  const propertyName = publicSettings?.property_name || 'Kambelleh';
   useEffect(() => { document.title = t('guestPortal.pageTitle'); }, [t]);
   const navigate = useNavigate();
   const toast = useToast();
@@ -146,6 +150,7 @@ export default function GuestPortal() {
           </Link>
         </div>
       </div>
+      <WebChatWidget propertyName={propertyName} />
     </div>
   );
 }

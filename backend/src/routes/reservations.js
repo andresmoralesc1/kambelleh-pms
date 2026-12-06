@@ -1,10 +1,38 @@
 import express from 'express';
+import compress from 'compression';
 import { startOfDay, endOfDay, addDays } from 'date-fns';
+import { Decimal } from '@prisma/client/runtime/library';
 import prisma from '../config/database.js';
 import { authenticate, authorize } from '../middleware/auth.js';
-import { sendReservationConfirmation, sendCheckinReminder, sendCheckoutReminder, sendInvoice } from '../services/email.js';
+import { sendReservationConfirmation, sendCheckinReminder, sendCheckoutReminder, sendInvoice, sendNoShowNotification, sendCancellationConfirmation, sendDepositConfirmation } from '../services/email.js';
 import { logActivity } from '../utils/logActivity.js';
 import { cache } from '../utils/cache.js';
+import { generateInvoicePdf } from '../utils/pdfInvoice.js';
+
+// Helper: notify waitlist when room becomes available
+async function notifyWaitlistForRoom(roomType, checkIn, checkOut) {
+  const entries = await prisma.waitlist.findMany({
+    where: {
+      roomType,
+      status: 'WAITING',
+      checkIn: { lte: checkOut },
+      checkOut: { gte: checkIn },
+    },
+    orderBy: [{ priority: 'desc' }, { createdAt: 'asc' }],
+    take: 1,
+    include: { guest: true },
+  });
+
+  if (entries.length > 0) {
+    const entry = entries[0];
+    const expiresAt = addHours(new Date(), 24);
+    await prisma.waitlist.update({
+      where: { id: entry.id },
+      data: { status: 'NOTIFIED', expiresAt },
+    });
+    sendWaitlistAvailable(entry.guest, roomType, { checkIn, checkOut });
+  }
+}
 
 const router = express.Router();
 
@@ -14,9 +42,16 @@ router.get('/', authenticate, async (req, res, next) => {
     const { status, roomId, from, to, guestId, page = 1, limit = 20 } = req.query;
     const where = {};
 
-    if (status) where.status = status;
-    if (roomId) where.roomId = roomId;
-    if (guestId) where.guestId = guestId;
+    // GUEST role: only see their own reservations
+    if (req.user.role === 'GUEST') {
+      const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+      if (!user?.guestId) return res.json({ reservations: [], total: 0, page: 1, limit: 20, totalPages: 0 });
+      where.guestId = user.guestId;
+    } else {
+      if (status) where.status = status;
+      if (roomId) where.roomId = roomId;
+      if (guestId) where.guestId = guestId;
+    }
 
     if (from || to) {
       where.checkIn = {};
@@ -27,6 +62,10 @@ router.get('/', authenticate, async (req, res, next) => {
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
     const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
     const skip = (pageNum - 1) * limitNum;
+
+    const cacheKey = `reservations:list:${pageNum}:${limitNum}:${JSON.stringify(where)}`;
+    const cached = await cache.get(cacheKey);
+    if (cached) return res.json(cached);
 
     const [total, reservations] = await Promise.all([
       prisma.reservation.count({ where }),
@@ -43,7 +82,11 @@ router.get('/', authenticate, async (req, res, next) => {
     ]);
 
     const totalPages = Math.ceil(total / limitNum);
-    res.json({ reservations, total, page: pageNum, limit: limitNum, totalPages });
+    const result = { reservations, total, page: pageNum, limit: limitNum, totalPages };
+    await cache.set(cacheKey, result, 30);
+    res.json(result);
+
+    cache.invalidatePattern('reservations:list:*').catch(() => {});
   } catch (err) {
     next(err);
   }
@@ -52,11 +95,6 @@ router.get('/', authenticate, async (req, res, next) => {
 // GET /api/reservations/:id
 router.get('/:id', authenticate, async (req, res, next) => {
   try {
-    // IDOR fix: users can only view their own reservations unless ADMIN or MANAGER or RECEPCIONIST
-    if (req.user.role !== 'ADMIN' && req.user.role !== 'MANAGER' && req.user.role !== 'RECEPCIONIST') {
-      return res.status(403).json({ error: 'No tienes permisos para ver esta reserva' });
-    }
-
     const reservation = await prisma.reservation.findUnique({
       where: { id: req.params.id },
       include: {
@@ -68,7 +106,163 @@ router.get('/:id', authenticate, async (req, res, next) => {
     });
 
     if (!reservation) return res.status(404).json({ error: 'Reserva no encontrada' });
+
+    // IDOR fix: GUEST can only view their own reservations
+    if (req.user.role === 'GUEST') {
+      const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+      if (user?.guestId !== reservation.guestId) {
+        return res.status(403).json({ error: 'No tienes permisos para ver esta reserva' });
+      }
+    } else if (req.user.role !== 'ADMIN' && req.user.role !== 'MANAGER' && req.user.role !== 'RECEPCIONIST') {
+      return res.status(403).json({ error: 'No tienes permisos para ver esta reserva' });
+    }
+
     res.json({ reservation });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GUEST: Request cancellation (applies policy, sends confirmation email)
+router.post('/guest-cancel/:id', authenticate, async (req, res, next) => {
+  try {
+    if (req.user.role !== 'GUEST') {
+      return res.status(403).json({ error: 'Acceso denegado' });
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    const reservation = await prisma.reservation.findUnique({
+      where: { id: req.params.id },
+      include: { cancellationPolicy: true },
+    });
+
+    if (!reservation) return res.status(404).json({ error: 'Reserva no encontrada' });
+    if (user?.guestId !== reservation.guestId) {
+      return res.status(403).json({ error: 'No tienes permisos para cancelar esta reserva' });
+    }
+
+    if (['CHECKED_IN', 'CHECKED_OUT', 'CANCELLED', 'NO_SHOW'].includes(reservation.status)) {
+      return res.status(400).json({ error: 'No se puede cancelar esta reserva en su estado actual' });
+    }
+
+    // Calculate refund
+    const checkIn = new Date(reservation.checkIn);
+    const now = new Date();
+    const hoursUntilCheckIn = Math.max(0, (checkIn - now) / (1000 * 60 * 60));
+
+    const policies = await prisma.cancellationPolicy.findMany({ orderBy: { hoursBeforeCheckIn: 'desc' } });
+    const policy = policies.find(p => p.hoursBeforeCheckIn <= hoursUntilCheckIn) || policies[policies.length - 1];
+    const refundPercentage = policy ? policy.refundPercentage : 0;
+    const refundAmount = Number(reservation.totalAmount) * (refundPercentage / 100);
+
+    if (reservation.depositPaid && refundAmount > 0) {
+      await prisma.payment.create({
+        data: {
+          reservationId: reservation.id,
+          amount: -refundAmount,
+          currency: 'eur',
+          status: 'COMPLETED',
+          type: 'REFUND',
+          notes: `Cancellation refund: ${refundPercentage}% (${policy?.name || 'default policy'})`,
+        },
+      });
+    }
+
+    const updated = await prisma.reservation.update({
+      where: { id: req.params.id },
+      data: {
+        status: 'CANCELLED',
+        cancellationReason: 'Cancelled by guest via self-service portal',
+        cancellationPolicyId: policy?.id,
+      },
+      include: { guest: true, room: true },
+    });
+
+    await prisma.room.update({ where: { id: reservation.roomId }, data: { status: 'AVAILABLE' } });
+
+    const io = req.app.get('io');
+    if (io) io.emit('reservation:updated', updated);
+
+    sendCancellationConfirmation(updated.guest, updated, refundAmount);
+
+    res.json({ reservation: updated, refundAmount, refundPercentage });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GUEST: Request date change (becomes PENDING until staff approves)
+router.post('/guest-change-dates/:id', authenticate, async (req, res, next) => {
+  try {
+    if (req.user.role !== 'GUEST') {
+      return res.status(403).json({ error: 'Acceso denegado' });
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    const reservation = await prisma.reservation.findUnique({
+      where: { id: req.params.id },
+      include: { guest: true, room: true },
+    });
+
+    if (!reservation) return res.status(404).json({ error: 'Reserva no encontrada' });
+    if (user?.guestId !== reservation.guestId) {
+      return res.status(403).json({ error: 'No tienes permisos para modificar esta reserva' });
+    }
+
+    if (['CHECKED_IN', 'CHECKED_OUT', 'CANCELLED', 'NO_SHOW'].includes(reservation.status)) {
+      return res.status(400).json({ error: 'No se puede modificar esta reserva en su estado actual' });
+    }
+
+    const { checkIn, checkOut } = req.body;
+    if (!checkIn || !checkOut) {
+      return res.status(400).json({ error: 'checkIn y checkOut son requeridos' });
+    }
+
+    const newCheckIn = new Date(checkIn);
+    const newCheckOut = new Date(checkOut);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    if (newCheckIn < today) {
+      return res.status(400).json({ error: 'La fecha de entrada no puede ser en el pasado' });
+    }
+    if (newCheckOut <= newCheckIn) {
+      return res.status(400).json({ error: 'La fecha de salida debe ser posterior a la de entrada' });
+    }
+
+    // Validate availability (no overlapping reservations)
+    const overlap = await prisma.reservation.findFirst({
+      where: {
+        roomId: reservation.roomId,
+        id: { not: reservation.id },
+        status: { in: ['PENDING', 'CONFIRMED', 'CHECKED_IN'] },
+        AND: [
+          { checkIn: { lt: newCheckOut } },
+          { checkOut: { gt: newCheckIn } },
+        ],
+      },
+    });
+
+    if (overlap) {
+      return res.status(409).json({ error: 'La habitación no está disponible para estas fechas' });
+    }
+
+    // Create date change request — update to PENDING and note the requested dates
+    const updated = await prisma.reservation.update({
+      where: { id: req.params.id },
+      data: {
+        status: 'PENDING',
+        checkIn: newCheckIn,
+        checkOut: newCheckOut,
+        specialRequests: `Solicitud de cambio de fechas por el huésped. ${reservation.specialRequests || ''}`.trim(),
+      },
+      include: { guest: true, room: true },
+    });
+
+    const io = req.app.get('io');
+    if (io) io.emit('reservation:updated', updated);
+
+    res.json({ reservation: updated });
   } catch (err) {
     next(err);
   }
@@ -77,7 +271,7 @@ router.get('/:id', authenticate, async (req, res, next) => {
 // POST /api/reservations
 router.post('/', authenticate, async (req, res, next) => {
   try {
-    const { guestId, roomId, checkIn, checkOut, adults = 1, children = 0, specialRequests } = req.body;
+    const { guestId, roomId, checkIn, checkOut, adults = 1, children = 0, specialRequests, depositAmount, cancellationPolicyId } = req.body;
 
     if (!guestId || !roomId || !checkIn || !checkOut) {
       return res.status(400).json({ error: 'Huésped, habitación, fecha de entrada y salida son obligatorios' });
@@ -148,6 +342,8 @@ router.post('/', authenticate, async (req, res, next) => {
           specialRequests,
           createdById: req.user.id,
           status: 'PENDING',
+          depositAmount: depositAmount ? new Decimal(depositAmount) : null,
+          cancellationPolicyId,
         },
         include: { guest: true, room: true },
       });
@@ -269,7 +465,7 @@ router.put('/:id', authenticate, async (req, res, next) => {
 router.patch('/:id/status', authenticate, async (req, res, next) => {
   try {
     const { status, cancellationReason } = req.body;
-    const validStatuses = ['PENDING', 'CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT', 'CANCELLED'];
+    const validStatuses = ['PENDING', 'CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT', 'CANCELLED', 'NO_SHOW'];
     if (!validStatuses.includes(status)) {
       return res.status(400).json({ error: 'Estado inválido' });
     }
@@ -287,14 +483,66 @@ router.patch('/:id/status', authenticate, async (req, res, next) => {
       await prisma.room.update({ where: { id: reservation.roomId }, data: { status: 'OCCUPIED' } });
     } else if (status === 'CHECKED_OUT') {
       await prisma.room.update({ where: { id: reservation.roomId }, data: { status: 'AVAILABLE', cleaningStatus: 'NEEDS_CLEANING' } });
-    } else if (status === 'CANCELLED') {
+    } else if (status === 'CANCELLED' || status === 'NO_SHOW') {
       await prisma.room.update({ where: { id: reservation.roomId }, data: { status: 'AVAILABLE' } });
+      // Notify waitlist for this room type
+      notifyWaitlistForRoom(reservation.room?.type || 'PRIVATE', reservation.checkIn, reservation.checkOut).catch(err => {
+        console.error('[reservations] Waitlist notification failed:', err.message);
+      });
     }
 
     // Build update data
     const updateData = { status };
     if (status === 'CANCELLED' && cancellationReason) {
       updateData.cancellationReason = cancellationReason;
+    }
+
+    // NO_SHOW handling: auto-billing logic
+    if (status === 'NO_SHOW') {
+      const noShowFee = reservation.noShowFee ? Number(reservation.noShowFee) : 0;
+      const depositPaid = reservation.depositPaid;
+      const depositAmount = reservation.depositAmount ? Number(reservation.depositAmount) : 0;
+
+      if (depositPaid && depositAmount >= noShowFee) {
+        // Deposit covers no-show fee — mark as charged
+        updateData.noShowFeeCharged = true;
+        await prisma.payment.create({
+          data: {
+            reservationId: reservation.id,
+            amount: noShowFee,
+            currency: 'eur',
+            status: 'COMPLETED',
+            type: 'NO_SHOW_FEE',
+            notes: 'No-show fee charged from deposit',
+          },
+        });
+      } else if (depositPaid && depositAmount < noShowFee) {
+        // Partial deposit, create unpaid invoice for difference
+        const shortfall = noShowFee - depositAmount;
+        updateData.noShowFeeCharged = false;
+        await prisma.payment.create({
+          data: {
+            reservationId: reservation.id,
+            amount: shortfall,
+            currency: 'eur',
+            status: 'PENDING',
+            type: 'NO_SHOW_FEE',
+            notes: `No-show fee shortfall (deposit ${depositAmount} € applied)`,
+          },
+        });
+      } else if (!depositPaid && noShowFee > 0) {
+        // No deposit, create unpaid no-show fee
+        await prisma.payment.create({
+          data: {
+            reservationId: reservation.id,
+            amount: noShowFee,
+            currency: 'eur',
+            status: 'PENDING',
+            type: 'NO_SHOW_FEE',
+            notes: 'No-show fee - no deposit paid',
+          },
+        });
+      }
     }
 
     const updated = await prisma.reservation.update({
@@ -312,7 +560,7 @@ router.patch('/:id/status', authenticate, async (req, res, next) => {
     if (io) io.emit('reservation:updated', updated);
 
     // Also emit room:updated if status change affected room status
-    if (status === 'CHECKED_IN' || status === 'CHECKED_OUT' || status === 'CANCELLED') {
+    if (status === 'CHECKED_IN' || status === 'CHECKED_OUT' || status === 'CANCELLED' || status === 'NO_SHOW') {
       const room = await prisma.room.findUnique({ where: { id: reservation.roomId } });
       if (room && io) io.emit('room:updated', room);
     }
@@ -321,16 +569,144 @@ router.patch('/:id/status', authenticate, async (req, res, next) => {
     if (status === 'CHECKED_IN') {
       sendCheckinReminder(updated.guest, updated, updated.room);
     } else if (status === 'CHECKED_OUT') {
-      // Fetch the most recent completed payment for the invoice
       const payment = await prisma.payment.findFirst({
         where: { reservationId: reservation.id, status: 'COMPLETED' },
         orderBy: { createdAt: 'desc' },
       });
       sendInvoice(updated.guest, updated, updated.room, payment);
       sendCheckoutReminder(updated.guest, updated, updated.room);
+    } else if (status === 'NO_SHOW') {
+      const noShowFee = reservation.noShowFee ? Number(reservation.noShowFee) : 0;
+      sendNoShowNotification(updated.guest, updated, updated.room, noShowFee);
     }
 
     logActivity({ userId: req.user.id, action: `STATUS_CHANGED_TO_${status}`, resource: 'RESERVATION', resourceId: req.params.id, details: { previousStatus: reservation.status, newStatus: status }, ipAddress: req.ip });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/reservations/:id/deposit - Record deposit payment
+router.post('/:id/deposit', authenticate, async (req, res, next) => {
+  try {
+    const { amount, paid } = req.body;
+    const reservation = await prisma.reservation.findUnique({ where: { id: req.params.id } });
+    if (!reservation) return res.status(404).json({ error: 'Reserva no encontrada' });
+
+    const updateData = {};
+    if (amount != null) updateData.depositAmount = new Decimal(amount);
+    if (paid != null) {
+      updateData.depositPaid = paid;
+      if (paid) updateData.depositPaidAt = new Date();
+    }
+
+    const updated = await prisma.reservation.update({
+      where: { id: req.params.id },
+      data: updateData,
+      include: { guest: true, room: true },
+    });
+
+    if (paid && amount) {
+      sendDepositConfirmation(updated.guest, updated, Number(amount));
+    }
+
+    res.json({ reservation: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/reservations/:id/cancel - Cancel with refund calculation
+router.post('/:id/cancel', authenticate, async (req, res, next) => {
+  try {
+    const reservation = await prisma.reservation.findUnique({
+      where: { id: req.params.id },
+      include: { cancellationPolicy: true },
+    });
+    if (!reservation) return res.status(404).json({ error: 'Reserva no encontrada' });
+
+    if (['CHECKED_IN', 'CHECKED_OUT', 'CANCELLED', 'NO_SHOW'].includes(reservation.status)) {
+      return res.status(400).json({ error: 'No se puede cancelar esta reserva en su estado actual' });
+    }
+
+    // Calculate refund
+    const checkIn = new Date(reservation.checkIn);
+    const now = new Date();
+    const hoursUntilCheckIn = Math.max(0, (checkIn - now) / (1000 * 60 * 60));
+
+    const policies = await prisma.cancellationPolicy.findMany({ orderBy: { hoursBeforeCheckIn: 'desc' } });
+    const policy = policies.find(p => p.hoursBeforeCheckIn <= hoursUntilCheckIn) || policies[policies.length - 1];
+    const refundPercentage = policy ? policy.refundPercentage : 0;
+    const refundAmount = Number(reservation.totalAmount) * (refundPercentage / 100);
+
+    // If deposit was paid, record refund
+    if (reservation.depositPaid && refundAmount > 0) {
+      await prisma.payment.create({
+        data: {
+          reservationId: reservation.id,
+          amount: -refundAmount,
+          currency: 'eur',
+          status: 'COMPLETED',
+          type: 'REFUND',
+          notes: `Cancellation refund: ${refundPercentage}% of total (${policy?.name || 'default policy'})`,
+        },
+      });
+    }
+
+    // Update reservation
+    const updated = await prisma.reservation.update({
+      where: { id: req.params.id },
+      data: {
+        status: 'CANCELLED',
+        cancellationReason: 'Cancelled by guest or system',
+        cancellationPolicyId: policy?.id,
+      },
+      include: { guest: true, room: true },
+    });
+
+    await prisma.room.update({ where: { id: reservation.roomId }, data: { status: 'AVAILABLE' } });
+
+    const io = req.app.get('io');
+    if (io) io.emit('reservation:updated', updated);
+    const room = await prisma.room.findUnique({ where: { id: reservation.roomId } });
+    if (room && io) io.emit('room:updated', room);
+
+    sendCancellationConfirmation(updated.guest, updated, refundAmount);
+
+    res.json({ reservation: updated, refundAmount, refundPercentage });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/reservations/:id/invoice - Download PDF invoice (Staff or owning Guest)
+router.get('/:id/invoice', authenticate, async (req, res, next) => {
+  try {
+    const reservation = await prisma.reservation.findUnique({
+      where: { id: req.params.id },
+      include: {
+        guest: true,
+        room: true,
+        payments: { where: { status: 'COMPLETED' }, orderBy: { createdAt: 'desc' }, take: 1 },
+      },
+    });
+    if (!reservation) return res.status(404).json({ error: 'Reserva no encontrada' });
+
+    if (req.user.role === 'GUEST' && reservation.guest?.email !== req.user.email) {
+      return res.status(403).json({ error: 'No autorizado' });
+    }
+
+    const pdfBuffer = await generateInvoicePdf({
+      reservation,
+      guest: reservation.guest,
+      room: reservation.room,
+      payment: reservation.payments?.[0] || null,
+    });
+
+    const filename = `INV-${reservation.id.slice(0, 8).toUpperCase()}.pdf`;
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(pdfBuffer);
   } catch (err) {
     next(err);
   }
