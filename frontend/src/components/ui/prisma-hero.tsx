@@ -194,7 +194,7 @@ const PrismaHero = ({
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#022c22]/65 via-[#022c22]/25 to-[#022c22]/95" />
 
         {/* Floating Header (Navbar + Language/Theme pills) */}
-        <header className="pointer-events-none fixed inset-x-0 top-3 z-50 flex flex-col items-center gap-2 px-3 sm:top-4 sm:px-5 md:block">
+        <header className="pointer-events-none fixed inset-x-0 top-6 z-50 flex flex-col items-center gap-2.5 px-4 sm:top-7 sm:px-8 md:top-8 md:block">
           <nav className="pointer-events-auto relative mx-auto w-max max-w-full overflow-hidden rounded-full border border-emerald-900/15 bg-emerald-50/85 shadow-lg backdrop-blur-md dark:border-emerald-400/20 dark:bg-[#022c22]/85">
             <div className="flex flex-nowrap items-center gap-1 overflow-x-auto px-3 py-1 sm:gap-2 md:gap-4 md:px-4">
               {navItems.map((item) => {
@@ -231,7 +231,7 @@ const PrismaHero = ({
           </nav>
 
           {topRightControls && (
-            <div className="pointer-events-auto flex items-center gap-2 self-end md:absolute md:right-5 md:top-0">
+            <div className="pointer-events-auto flex items-center gap-2 self-end pr-2 sm:pr-4 md:absolute md:right-12 md:top-0 md:pr-0">
               {topRightControls}
             </div>
           )}
