@@ -5,11 +5,13 @@ import {
   ArrowRight,
   BarChart3,
   BedDouble,
+  Bot,
   CalendarRange,
   CheckCircle2,
   Globe,
   KeyRound,
   LayoutDashboard,
+  MessageSquare,
   Moon,
   Palmtree,
   ShieldCheck,
@@ -113,6 +115,18 @@ export default function Home() {
       tag: t("home.modules.analytics.tag"),
       title: t("home.modules.analytics.title"),
       description: t("home.modules.analytics.description"),
+    },
+    {
+      icon: MessageSquare,
+      tag: t("home.modules.omnichannelChat.tag"),
+      title: t("home.modules.omnichannelChat.title"),
+      description: t("home.modules.omnichannelChat.description"),
+    },
+    {
+      icon: Bot,
+      tag: t("home.modules.aiAgent.tag"),
+      title: t("home.modules.aiAgent.title"),
+      description: t("home.modules.aiAgent.description"),
     },
   ];
 
@@ -244,7 +258,7 @@ export default function Home() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
           {modules.map((mod, idx) => {
             const Icon = mod.icon;
             return (
