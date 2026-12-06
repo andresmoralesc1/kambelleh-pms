@@ -118,9 +118,7 @@ export default function WebChatWidget({ propertyName = 'Kambelleh' }) {
           {/* Minimalist Header */}
           <div className="flex items-center justify-between border-b border-emerald-950/10 px-4 py-3 dark:border-emerald-500/15">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-emerald-50 dark:bg-emerald-950/70">
-                <CoconutBotLogo className="h-7 w-7" />
-              </div>
+              <CoconutBotLogo className="h-10 w-10 shrink-0 drop-shadow-sm" />
               <div>
                 <p className="text-sm font-semibold leading-tight">
                   {isStaffAgent ? `Coco · ${propertyName}` : propertyName}
@@ -231,9 +229,9 @@ export default function WebChatWidget({ propertyName = 'Kambelleh' }) {
           onClick={() => setOpen(true)}
           aria-label={isStaffAgent ? 'Abrir Agente Coco IA' : 'Abrir chat'}
           title={isStaffAgent ? 'Coco · Agente con poderes' : 'Chat'}
-          className="group inline-flex h-14 w-14 items-center justify-center rounded-full border border-emerald-900/15 bg-white/95 shadow-[0_12px_30px_-8px_rgba(2,44,34,0.35)] backdrop-blur-md transition-transform hover:scale-105 active:scale-95 dark:border-emerald-500/30 dark:bg-[#064e3b]"
+          className="group inline-flex items-center justify-center bg-transparent p-0 transition-transform hover:scale-110 active:scale-95 focus:outline-none"
         >
-          <CoconutBotLogo className="h-10 w-10 transition-transform group-hover:rotate-6" />
+          <CoconutBotLogo className="h-16 w-16 drop-shadow-[0_10px_22px_rgba(2,44,34,0.38)] transition-transform group-hover:rotate-6 sm:h-[72px] sm:w-[72px]" />
         </button>
       )}
     </div>
