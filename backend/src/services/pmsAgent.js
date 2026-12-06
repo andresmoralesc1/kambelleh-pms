@@ -125,19 +125,51 @@ async function executeTool(name, args, user, io) {
         ]);
 
       const cfg = Object.fromEntries(settings.map((s) => [s.key, s.value]));
+      const propName = cfg.property_name || 'Kambelleh';
+      const propAddr = cfg.property_address || 'Sin dirección';
       return {
         ok: true,
-        summary: `${cfg.property_name || 'Kambelleh'} (${cfg.property_address || 'Sin dirección'}): ${roomsCount} habitaciones, ${checkedInRes} ocupadas (check-in), ${pendingRes} reservas pendientes, ${arrivalsToday} llegadas hoy, ${unreadChats._sum.unreadCount || 0} mensajes sin leer.`,
+        summary: `${propName} (${propAddr}) — ${roomsCount} habitaciones · ${checkedInRes} ocupadas · ${pendingRes} pendientes · ${arrivalsToday} llegadas hoy.`,
+        cards: [
+          {
+            type: 'metrics',
+            title: propName,
+            subtitle: propAddr,
+            items: [
+              { label: 'Habitaciones', value: roomsCount },
+              { label: 'Ocupadas', value: checkedInRes },
+              { label: 'Pendientes', value: pendingRes },
+              { label: 'Llegadas hoy', value: arrivalsToday },
+            ],
+          },
+        ],
         data: { roomsCount, pendingRes, checkedInRes, arrivalsToday, unreadChats: unreadChats._sum.unreadCount || 0 },
       };
     }
 
     case 'list_rooms': {
       const rooms = await prisma.room.findMany({
-        select: { id: true, name: true, type: true, capacity: true, pricePerNight: true, cleaningStatus: true },
-        orderBy: { name: 'asc' },
+        select: { id: true, number: true, name: true, type: true, capacity: true, pricePerNight: true, cleaningStatus: true },
+        orderBy: { number: 'asc' },
       });
-      return { ok: true, rooms };
+      return {
+        ok: true,
+        rooms,
+        cards: [
+          {
+            type: 'rooms',
+            items: rooms.slice(0, 8).map((r) => ({
+              id: r.id,
+              number: r.number,
+              name: r.name,
+              type: r.type,
+              capacity: r.capacity,
+              price: Number(r.pricePerNight || 0),
+              cleaning: r.cleaningStatus,
+            })),
+          },
+        ],
+      };
     }
 
     case 'update_setting': {
@@ -250,16 +282,17 @@ async function runFallbackNLU(message, user, io) {
   // 1. Overview / summary
   if (/(resumen|estado|estad[ií]stica|ocupaci[oó]n|overview|status|c[oó]mo va)/i.test(lower)) {
     const res = await executeTool('get_overview', {}, user, io);
-    return { reply: res.summary, actions: ['get_overview'] };
+    return { reply: res.summary, actions: ['get_overview'], cards: res.cards || [] };
   }
 
   // 2. List rooms
   if (/(lista|ver|cu[aá]les|mostrar|show|list).*(habitaci|cuarto|room)/i.test(lower)) {
     const res = await executeTool('list_rooms', {}, user, io);
-    const lines = res.rooms.map(
-      (r) => `• ${r.name} (${r.type}, ${r.capacity}p) — ${r.pricePerNight}/noche [${r.cleaningStatus}]`
-    );
-    return { reply: `Habitaciones actuales:\n${lines.join('\n')}`, actions: ['list_rooms'] };
+    return {
+      reply: `Encontré ${res.rooms.length} habitaciones en tu inventario:`,
+      actions: ['list_rooms'],
+      cards: res.cards || [],
+    };
   }
 
   // 3. Change check-in / check-out time
@@ -378,6 +411,7 @@ export async function runPmsAgent({ message, history = [], user, io }) {
       ];
 
       const executedActions = [];
+      const collectedCards = [];
       for (let step = 0; step < 4; step++) {
         const resp = await axios.post(
           'https://api.openai.com/v1/chat/completions',
@@ -396,7 +430,7 @@ export async function runPmsAgent({ message, history = [], user, io }) {
         messages.push(choice);
 
         if (!choice.tool_calls || choice.tool_calls.length === 0) {
-          return { reply: choice.content || 'Listo.', actions: executedActions };
+          return { reply: choice.content || 'Listo.', actions: executedActions, cards: collectedCards };
         }
 
         for (const call of choice.tool_calls) {
@@ -404,6 +438,7 @@ export async function runPmsAgent({ message, history = [], user, io }) {
           const result = await executeTool(call.function.name, parsedArgs, user, io);
           if (result.ok && result.action) executedActions.push(result.action);
           else if (result.ok) executedActions.push(call.function.name);
+          if (Array.isArray(result.cards)) collectedCards.push(...result.cards);
           messages.push({
             role: 'tool',
             tool_call_id: call.id,
