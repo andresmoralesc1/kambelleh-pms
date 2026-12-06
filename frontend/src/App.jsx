@@ -2,11 +2,13 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { LanguageProvider } from './context/LanguageContext';
 import { ToastProvider } from './components/ToastProvider';
 import { SocketProvider } from './context/SocketContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import Layout from './components/Layout';
 import Login from './pages/Login';
+import Home from './pages/Home';
 import Dashboard from './pages/Dashboard';
 import { lazy, Suspense } from 'react';
 
@@ -21,6 +23,8 @@ const NewReservation  = lazy(() => import('./pages/NewReservation'));
 const Settings        = lazy(() => import('./pages/Settings'));
 const Staff           = lazy(() => import('./pages/Staff'));
 const BookingPage     = lazy(() => import('./pages/BookingPage'));
+const GuestPortal     = lazy(() => import('./pages/GuestPortal'));
+const GuestDashboard = lazy(() => import('./pages/GuestDashboard'));
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30000, retry: 1 } } });
 
@@ -44,20 +48,31 @@ function AdminRoute({ children }) {
   return children;
 }
 
+function GuestRoute({ children }) {
+  const { user, loading } = useAuth();
+  if (loading) return <PageLoader />;
+  if (!user) return <Navigate to="/guest-portal" />;
+  if (user.role !== 'GUEST') return <Navigate to="/dashboard" />;
+  return children;
+}
+
 export default function App() {
   return (
-    <ThemeProvider>
-      <ToastProvider>
+    <LanguageProvider>
+      <ThemeProvider>
+        <ToastProvider>
         <QueryClientProvider client={queryClient}>
           <SocketProvider>
             <AuthProvider>
               <BrowserRouter>
                 <Routes>
+                  <Route path="/" element={<Home />} />
                   <Route path="/login" element={<Login />} />
                   <Route path="/booking" element={<BookingPage />} />
-                  <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
-                    <Route index element={<Navigate to="/dashboard" />} />
-                    <Route path="dashboard" element={<ErrorBoundary><Dashboard /></ErrorBoundary>} />
+                  <Route path="/guest-portal" element={<GuestPortal />} />
+                  <Route path="/guest-dashboard" element={<GuestRoute><GuestDashboard /></GuestRoute>} />
+                  <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
+                    <Route path="/dashboard" element={<ErrorBoundary><Dashboard /></ErrorBoundary>} />
                     <Route
                       path="analytics"
                       element={<Suspense fallback={<PageLoader />}><ErrorBoundary><Analytics /></ErrorBoundary></Suspense>}
@@ -104,7 +119,8 @@ export default function App() {
             </AuthProvider>
           </SocketProvider>
         </QueryClientProvider>
-      </ToastProvider>
-    </ThemeProvider>
+        </ToastProvider>
+      </ThemeProvider>
+    </LanguageProvider>
   );
 }

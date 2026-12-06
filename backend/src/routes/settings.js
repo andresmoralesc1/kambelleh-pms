@@ -4,15 +4,35 @@ import { authenticate, authorize } from '../middleware/auth.js';
 
 const router = express.Router();
 
+const NUMERIC_KEYS = new Set(['payment_advance_percentage']);
+
+function parseSettingValue(key, raw) {
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  if (NUMERIC_KEYS.has(key) && raw !== '' && !Number.isNaN(Number(raw))) {
+    return Number(raw);
+  }
+  return raw;
+}
+
+function serializeSettingValue(val) {
+  if (val === null || val === undefined) return '';
+  return String(val);
+}
+
+function formatSettings(rows) {
+  const result = {};
+  for (const s of rows) {
+    result[s.key] = parseSettingValue(s.key, s.value);
+  }
+  return result;
+}
+
 // GET /api/settings - Devuelve todos los settings como objeto { key: value }
 router.get('/', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
     const settings = await prisma.setting.findMany();
-    const result = {};
-    for (const s of settings) {
-      result[s.key] = s.value;
-    }
-    res.json(result);
+    res.json(formatSettings(settings));
   } catch (err) {
     next(err);
   }
@@ -27,7 +47,7 @@ router.get('/:key', authenticate, authorize('ADMIN'), async (req, res, next) => 
     if (!setting) {
       return res.status(404).json({ error: 'Setting no encontrado' });
     }
-    res.json({ [setting.key]: setting.value });
+    res.json({ [setting.key]: parseSettingValue(setting.key, setting.value) });
   } catch (err) {
     next(err);
   }
@@ -36,9 +56,9 @@ router.get('/:key', authenticate, authorize('ADMIN'), async (req, res, next) => 
 // PUT /api/settings - Actualiza uno o más settings { key: value }
 router.put('/', authenticate, authorize('ADMIN'), async (req, res, next) => {
   try {
-    const updates = req.body; // { key1: value1, key2: value2 }
+    const updates = req.body;
 
-    if (!updates || typeof updates !== 'object') {
+    if (!updates || typeof updates !== 'object' || Array.isArray(updates)) {
       return res.status(400).json({ error: 'Body inválido' });
     }
 
@@ -47,25 +67,19 @@ router.put('/', authenticate, authorize('ADMIN'), async (req, res, next) => {
       return res.status(400).json({ error: 'No se proporcionaron settings para actualizar' });
     }
 
-    // Update or create each setting
-    const results = await Promise.all(
-      keys.map(key =>
-        prisma.setting.upsert({
+    await prisma.$transaction(
+      keys.map((key) => {
+        const value = serializeSettingValue(updates[key]);
+        return prisma.setting.upsert({
           where: { key },
-          update: { value: updates[key] },
-          create: { key, value: updates[key] },
-        })
-      )
+          update: { value },
+          create: { key, value },
+        });
+      })
     );
 
-    // Return all settings as object
     const allSettings = await prisma.setting.findMany();
-    const result = {};
-    for (const s of allSettings) {
-      result[s.key] = s.value;
-    }
-
-    res.json(result);
+    res.json(formatSettings(allSettings));
   } catch (err) {
     next(err);
   }

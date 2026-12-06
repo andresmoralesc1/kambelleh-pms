@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
+import compress from 'compression';
 import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
 import cron from 'node-cron';
@@ -21,7 +22,7 @@ import userRoutes from './routes/users.js';
 import roomRoutes from './routes/rooms.js';
 import reservationRoutes from './routes/reservations.js';
 import guestRoutes from './routes/guests.js';
-import paymentRoutes from './routes/payments.js';
+
 import dashboardRoutes from './routes/dashboard.js';
 import exportsRoutes from './routes/exports.js';
 import internalNotesRoutes from './routes/internalNotes.js';
@@ -29,14 +30,19 @@ import channelManagerRoutes from './routes/channelManager.js';
 import cleaningRoutes from './routes/cleaning.js';
 import activityLogRoutes from './routes/activityLog.js';
 import { errorHandler } from './middleware/errorHandler.js';
-import stripeWebhook from './routes/stripeWebhook.js';
+
 import publicRoutes from './routes/public.js';
 import cronRoutes from './routes/cron.js';
+import cancellationPolicyRoutes from './routes/cancellationPolicies.js';
+import waitlistRoutes from './routes/waitlist.js';
+import settingsRoutes from './routes/settings.js';
 import { csrfMiddleware } from './middleware/csrf.js';
-import { connectRedis } from './config/redis.js';
+import { connectRedis, disconnectRedis } from './config/redis.js';
 
 const app = express();
 const server = createServer(app);
+
+app.use(compress());
 
 // Trust proxy (for rate limiting behind nginx)
 app.set('trust proxy', 1);
@@ -86,9 +92,6 @@ io.on('connection', (socket) => {
 });
 
 // ================== MIDDLEWARE ==================
-
-// Stripe webhook needs raw body — must be before express.json()
-app.post('/api/payments/webhook', express.raw({ type: 'application/json' }), stripeWebhook);
 
 app.use(helmet({
   contentSecurityPolicy: {
@@ -216,7 +219,7 @@ app.use('/api/users', csrfMiddleware, userRoutes);
 app.use('/api/rooms', csrfMiddleware, roomRoutes);
 app.use('/api/reservations', csrfMiddleware, reservationRoutes);
 app.use('/api/guests', csrfMiddleware, guestRoutes);
-app.use('/api/payments', csrfMiddleware, paymentRoutes);
+
 app.use('/api/dashboard', csrfMiddleware, dashboardRoutes);
 app.use('/api/exports', csrfMiddleware, exportsRoutes);
 app.use('/api/notes', csrfMiddleware, internalNotesRoutes);
@@ -225,6 +228,9 @@ app.use('/api/cleaning', csrfMiddleware, cleaningRoutes);
 app.use('/api/activity-logs', csrfMiddleware, activityLogRoutes);
 app.use('/api/public', csrfMiddleware, publicRoutes);
 app.use('/api/cron', csrfMiddleware, cronRoutes);
+app.use('/api/cancellation-policies', csrfMiddleware, cancellationPolicyRoutes);
+app.use('/api/waitlist', csrfMiddleware, waitlistRoutes);
+app.use('/api/settings', csrfMiddleware, settingsRoutes);
 
 // Health check
 app.get('/api/health', (_, res) => res.json({ status: 'ok', timestamp: new Date().toISOString() }));

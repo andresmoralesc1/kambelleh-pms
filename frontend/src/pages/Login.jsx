@@ -1,14 +1,17 @@
 import { useState, useEffect } from 'react';
-import { LogIn, Eye, EyeOff } from 'lucide-react';
+import { LogIn, Eye, EyeOff, Palmtree } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
+import LanguageSwitcher from '../components/LanguageSwitcher';
 
 export default function Login() {
-  useEffect(() => { document.title = 'Iniciar Sesión — Kambelleh PMS'; }, []);
+  const { t } = useLanguage();
+  useEffect(() => { document.title = t('login.title'); }, [t]);
   const expired = new URLSearchParams(window.location.search).get('expired') === '1';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState(expired ? 'La sesión ha expirado. Inicia sesión nuevamente.' : '');
+  const [error, setError] = useState(expired ? t('login.expired') : '');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const { login } = useAuth();
@@ -22,34 +25,39 @@ export default function Login() {
       await login(email, password);
       navigate('/dashboard');
     } catch (err) {
-      setError(err.response?.data?.error || 'Error al iniciar sesión');
+      setError(err.response?.data?.error || t('login.loginError'));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-surface-50 to-primary-50 dark:from-surface-900 dark:to-primary-900/30 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-gradient-to-br from-[#f0fdf4] to-[#d1fae5] dark:from-[#022c22] dark:to-[#064e3b] flex items-center justify-center p-4 relative">
+      <div className="absolute top-4 right-4">
+        <LanguageSwitcher />
+      </div>
       <div className="w-full max-w-sm">
         {/* Logo */}
         <div className="text-center mb-8">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-primary-500 to-primary-700 flex items-center justify-center mx-auto mb-4 shadow-lg">
-            <span className="text-2xl text-white font-bold">K</span>
+          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-800 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-emerald-600/30 group hover:rotate-12 transition-transform duration-300">
+            <Palmtree className="w-8 h-8 text-emerald-100" />
           </div>
-          <h1 className="text-2xl font-bold text-surface-900 dark:text-surface-100">Kambelleh PMS</h1>
-          <p className="text-surface-500 dark:text-surface-400 mt-1">Sistema de gestión de reservas</p>
+          <h1 className="text-2xl font-extrabold text-emerald-950 dark:text-emerald-50 flex items-center justify-center gap-1.5 tracking-[-0.02em]">
+            Kambelleh PMS <span className="text-xl">🌴</span>
+          </h1>
+          <p className="text-emerald-800/70 dark:text-emerald-200/70 mt-1 text-xs font-medium">{t('common.hostelName')}</p>
         </div>
 
-        <div className="bg-white dark:bg-surface-800 rounded-2xl shadow-sm border border-surface-200 dark:border-surface-700 p-6">
+        <div className="km-card p-6">
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-surface-700 dark:text-surface-300 mb-1.5">Email</label>
+              <label className="block text-sm font-medium text-surface-700 dark:text-surface-300 mb-1.5">{t('login.email')}</label>
               <input
                 type="email"
                 value={email}
                 onChange={e => setEmail(e.target.value)}
-                placeholder="tu@email.com"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-surface-300 dark:border-surface-600 bg-white dark:bg-surface-700 text-surface-900 dark:text-surface-100 placeholder-surface-400 dark:placeholder-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-shadow text-sm"
+                placeholder={t('login.emailPlaceholder')}
+                className="km-input"
                 required
                 aria-required="true"
                 aria-describedby={error ? 'login-error' : undefined}
@@ -58,14 +66,14 @@ export default function Login() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-surface-700 dark:text-surface-300 mb-1.5">Contraseña</label>
+              <label className="block text-sm font-medium text-surface-700 dark:text-surface-300 mb-1.5">{t('login.password')}</label>
               <div className="relative">
                 <input
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={e => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-surface-300 dark:border-surface-600 bg-white dark:bg-surface-700 text-surface-900 dark:text-surface-100 placeholder-surface-400 dark:placeholder-surface-500 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-shadow text-sm"
+                  className="km-input pr-12"
                   required
                   aria-required="true"
                   autoComplete="current-password"
@@ -73,8 +81,8 @@ export default function Login() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-surface-500 dark:text-surface-400 hover:text-surface-700 dark:hover:text-surface-200 transition-colors"
-                  aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex h-10 w-10 items-center justify-center rounded-xl text-surface-500 dark:text-surface-400 hover:text-surface-700 dark:hover:text-surface-200 transition-colors"
+                  aria-label={showPassword ? t('login.hidePassword') : t('login.showPassword')}
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -90,20 +98,48 @@ export default function Login() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white font-medium text-sm transition-colors disabled:opacity-50"
+              className="km-btn-primary w-full"
               aria-disabled={loading}
             >
               {loading ? (
                 <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
               ) : (
-                <><LogIn className="w-4 h-4" /> Iniciar sesión</>
+                <><LogIn className="w-4 h-4" /> {t('login.submit')}</>
               )}
+            </button>
+
+            <div className="relative flex py-1 items-center">
+              <div className="flex-grow border-t border-surface-200 dark:border-surface-700"></div>
+              <span className="flex-shrink mx-3 text-xs text-surface-400">{t('login.or')}</span>
+              <div className="flex-grow border-t border-surface-200 dark:border-surface-700"></div>
+            </div>
+
+            <button
+              type="button"
+              onClick={async () => {
+                setEmail('admin@kambelleh.com');
+                setPassword('Kambelleh2026!');
+                setError('');
+                setLoading(true);
+                try {
+                  await login('admin@kambelleh.com', 'Kambelleh2026!');
+                  navigate('/dashboard');
+                } catch (err) {
+                  setError(err.response?.data?.error || t('login.loginError'));
+                } finally {
+                  setLoading(false);
+                }
+              }}
+              disabled={loading}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-bold text-sm shadow-md shadow-amber-500/20 transition-all hover:scale-[1.01]"
+            >
+              {t('login.demoAccess')}
             </button>
           </form>
         </div>
 
-        <p className="text-center text-xs text-surface-500 dark:text-surface-400 mt-6">
-          Hostal Kambelleh — Sistema interno
+        <p className="text-center text-xs text-emerald-800/70 dark:text-emerald-200/70 mt-6">
+          {t('login.footer')}
         </p>
       </div>
     </div>
