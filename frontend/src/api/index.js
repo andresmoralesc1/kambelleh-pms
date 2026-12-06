@@ -86,6 +86,8 @@ export const confirmPayment = (data) => api.post('/payments/confirm', data);
 export const getDashboardStats = () => api.get('/dashboard/stats');
 export const getDashboardCalendar = (params) => api.get('/dashboard/calendar', { params });
 export const getDashboardAnalytics = (params) => api.get('/dashboard/analytics', { params });
+export const getDashboardShifts = () => api.get('/dashboard/shifts');
+export const saveDashboardShift = (data) => api.post('/dashboard/shifts', data);
 
 // Internal Notes
 export const getNotes = (params) => api.get('/notes', { params });

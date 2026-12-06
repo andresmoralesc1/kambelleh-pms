@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
-  MessageSquare, Send, Bot, Sparkles, Search, Settings2, Plus,
+  MessageSquare, Send, Sparkles, Search, Settings2, Plus,
   CheckCircle2, Globe, Phone, Camera, Share2, Music2, Home as HomeIcon,
   Copy, Check, X, Loader2, RefreshCw, ArrowLeft
 } from 'lucide-react';
@@ -8,6 +8,7 @@ import * as api from '../api';
 import { useSocket } from '../context/SocketContext';
 import { useAuth } from '../context/AuthContext';
 import { toast } from '../components/ToastProvider';
+import CoconutBotLogo from '../components/CoconutBotLogo';
 
 const CHANNELS = [
   { id: 'ALL', label: 'Todos', icon: MessageSquare, badge: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200' },
@@ -420,7 +421,7 @@ export default function Chat() {
                             {c.contactName}
                           </span>
                           {c.agentEnabled && (
-                            <Bot className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-300" title="Agente IA activo" />
+                            <CoconutBotLogo className="h-4 w-4 shrink-0" />
                           )}
                         </div>
                         <div className="mt-1 flex items-center gap-1.5">
@@ -462,12 +463,12 @@ export default function Chat() {
         <div className={`km-card h-[560px] flex-col overflow-hidden lg:col-span-8 ${selectedId ? 'flex' : 'hidden lg:flex'}`}>
           {!activeConv ? (
             <div className="flex h-full flex-col items-center justify-center p-8 text-center">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 dark:bg-emerald-950/60">
-                <Bot className="h-7 w-7 text-emerald-600 dark:text-emerald-300" />
+              <div className="flex h-16 w-16 items-center justify-center rounded-3xl bg-emerald-50/80 dark:bg-emerald-950/60">
+                <CoconutBotLogo className="h-11 w-11" />
               </div>
-              <h2 className="mt-4 text-lg font-bold">Selecciona una conversación</h2>
-              <p className="mt-1 max-w-sm text-sm text-emerald-800/70 dark:text-emerald-200/70">
-                Aquí llegan los mensajes de Web, WhatsApp, Instagram, Facebook, TikTok y Airbnb. Puedes responder manualmente o activar el Agente IA.
+              <h2 className="mt-4 text-lg font-semibold">Selecciona una conversación</h2>
+              <p className="mt-1 max-w-sm text-xs leading-relaxed text-emerald-800/65 dark:text-emerald-200/65">
+                Web, WhatsApp, Instagram, Facebook, TikTok y Airbnb en un solo lugar.
               </p>
             </div>
           ) : (
@@ -510,8 +511,8 @@ export default function Chat() {
                         : 'border border-emerald-900/15 bg-white text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-950/60 dark:text-emerald-100'
                     }`}
                   >
-                    <Bot className="h-3.5 w-3.5" />
-                    {activeConv.agentEnabled ? 'Agente IA: ON' : 'Agente IA: OFF'}
+                    <CoconutBotLogo className="h-4 w-4" />
+                    {activeConv.agentEnabled ? 'Coco IA: ON' : 'Coco IA: OFF'}
                   </button>
 
                   <button
@@ -556,7 +557,7 @@ export default function Chat() {
                         className={`flex flex-col ${isGuest ? 'items-start' : 'items-end'}`}
                       >
                         <div className="mb-1 flex items-center gap-1.5 px-1 text-[11px] font-semibold text-emerald-800/65 dark:text-emerald-200/65">
-                          {isAgent && <Bot className="h-3 w-3 text-emerald-600 dark:text-emerald-300" />}
+                          {isAgent && <CoconutBotLogo className="h-4 w-4" />}
                           <span>{m.senderName || m.senderType}</span>
                           <span>·</span>
                           <span>{formatTime(m.createdAt)}</span>

@@ -1,8 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
-import { Bot, MessageSquare, Send, X, Loader2, CheckCircle2, Sparkles } from 'lucide-react';
+import { Send, X, Loader2, CheckCircle2 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { sendPublicChatMessage, sendAgentCommand } from '../api';
 import { useAuth } from '../context/AuthContext';
+import CoconutBotLogo from './CoconutBotLogo';
 
 const STAFF_ROLES = new Set(['ADMIN', 'MANAGER', 'RECEPCIONIST']);
 
@@ -41,7 +42,8 @@ export default function WebChatWidget({ propertyName = 'Kambelleh' }) {
     const clean = textToSend.trim();
     if (!clean || sending) return;
 
-    const userMsg = { id: `u-${Date.now()}`, text: clean, from: 'user' };
+    const nowId = Date.now();
+    const userMsg = { id: `u-${nowId}`, text: clean, from: 'user' };
     setMessages((prev) => [...prev, userMsg]);
     setMessage('');
     setSending(true);
@@ -71,7 +73,7 @@ export default function WebChatWidget({ propertyName = 'Kambelleh' }) {
           qc.invalidateQueries({ queryKey: ['dashboard'] });
         }
       } else {
-        const sessionId = localStorage.getItem('km_web_chat_id') || `web-${Date.now()}`;
+        const sessionId = localStorage.getItem('km_web_chat_id') || `web-${nowId}`;
         localStorage.setItem('km_web_chat_id', sessionId);
         const { data } = await sendPublicChatMessage({
           sessionId,
@@ -88,7 +90,7 @@ export default function WebChatWidget({ propertyName = 'Kambelleh' }) {
             ...prev,
             {
               id: `sys-${Date.now()}`,
-              text: 'Mensaje recibido. Nuestro equipo de recepción te responderá pronto.',
+              text: 'Recibido. Te responderemos muy pronto.',
               from: 'agent',
             },
           ]);
@@ -112,17 +114,19 @@ export default function WebChatWidget({ propertyName = 'Kambelleh' }) {
   return (
     <div className="fixed bottom-4 right-4 z-50">
       {open ? (
-        <div className="km-card flex w-80 flex-col overflow-hidden shadow-2xl sm:w-96">
-          {/* Header */}
-          <div className="flex items-center justify-between bg-gradient-to-b from-emerald-600 to-emerald-900 px-4 py-3 text-white">
-            <div className="flex items-center gap-2">
-              {isStaffAgent ? <Bot className="h-4 w-4 text-emerald-200" /> : <MessageSquare className="h-4 w-4" />}
+        <div className="flex w-80 flex-col overflow-hidden rounded-3xl border border-emerald-950/10 bg-white/95 text-emerald-950 shadow-[0_20px_50px_-15px_rgba(2,44,34,0.28)] backdrop-blur-xl dark:border-emerald-500/20 dark:bg-[#04241b]/95 dark:text-emerald-50 sm:w-[360px]">
+          {/* Minimalist Header */}
+          <div className="flex items-center justify-between border-b border-emerald-950/10 px-4 py-3 dark:border-emerald-500/15">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-emerald-50 dark:bg-emerald-950/70">
+                <CoconutBotLogo className="h-7 w-7" />
+              </div>
               <div>
-                <p className="text-sm font-bold leading-tight">
-                  {isStaffAgent ? `Agente ${propertyName}` : `${propertyName} · Chat`}
+                <p className="text-sm font-semibold leading-tight">
+                  {isStaffAgent ? `Coco · ${propertyName}` : propertyName}
                 </p>
-                <p className="text-[10px] text-emerald-100/80">
-                  {isStaffAgent ? 'Modo operativo · Control en lenguaje natural' : 'Asistente de reservas'}
+                <p className="text-[11px] text-emerald-700/70 dark:text-emerald-300/70">
+                  {isStaffAgent ? 'Agente operativo' : 'Asistente en línea'}
                 </p>
               </div>
             </div>
@@ -130,45 +134,44 @@ export default function WebChatWidget({ propertyName = 'Kambelleh' }) {
               type="button"
               onClick={() => setOpen(false)}
               aria-label="Cerrar chat"
-              className="rounded-full p-1.5 hover:bg-white/15"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-emerald-800/60 transition-colors hover:bg-emerald-50 hover:text-emerald-950 dark:text-emerald-200/70 dark:hover:bg-emerald-900/50"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
-          {/* Quick command chips for Staff Agent */}
+          {/* Subtle quick commands for Staff Agent */}
           {isStaffAgent && (
-            <div className="flex flex-wrap gap-1.5 border-b border-emerald-900/10 bg-emerald-50/70 px-3 py-2 dark:border-emerald-500/20 dark:bg-emerald-950/50">
+            <div className="flex gap-1.5 overflow-x-auto border-b border-emerald-950/5 px-3 py-2 dark:border-emerald-500/10">
               {QUICK_COMMANDS.map((cmd) => (
                 <button
                   key={cmd}
                   type="button"
                   onClick={() => sendText(cmd)}
-                  className="inline-flex items-center gap-1 rounded-full border border-emerald-700/20 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-900/50 dark:text-emerald-100"
+                  className="shrink-0 rounded-full border border-emerald-900/10 bg-emerald-50/60 px-2.5 py-1 text-[11px] font-medium text-emerald-900 transition-colors hover:bg-emerald-100 dark:border-emerald-500/20 dark:bg-emerald-950/50 dark:text-emerald-100"
                 >
-                  <Sparkles className="h-2.5 w-2.5" />
                   {cmd}
                 </button>
               ))}
             </div>
           )}
 
-          {/* Messages */}
-          <div className="max-h-72 min-h-[180px] space-y-2.5 overflow-y-auto p-3 text-xs">
+          {/* Minimalist Messages Feed */}
+          <div className="max-h-72 min-h-[190px] space-y-2.5 overflow-y-auto px-4 py-3 text-[13px]">
             {messages.length === 0 ? (
-              <p className="leading-relaxed text-emerald-800/75 dark:text-emerald-200/75">
+              <p className="leading-relaxed text-emerald-900/65 dark:text-emerald-100/65">
                 {isStaffAgent
-                  ? 'Hola. Pídeme en lenguaje natural organizar el hotel: cambiar horarios o moneda, ver ocupación, cambiar limpieza de habitaciones o confirmar reservas.'
-                  : '¡Hola! Escríbenos tus dudas sobre habitaciones, horarios o disponibilidad y te ayudamos al instante.'}
+                  ? 'Hola, soy Coco. Pídeme en lenguaje natural organizar el hotel, actualizar horarios, tarifas, limpieza o reservas.'
+                  : '¡Hola! Soy Coco. Cuéntanos tus dudas sobre disponibilidad, tarifas o check-in.'}
               </p>
             ) : (
               messages.map((m) => (
                 <div key={m.id} className="space-y-1">
                   <div
-                    className={`whitespace-pre-line rounded-xl px-3 py-2 leading-relaxed ${
+                    className={`whitespace-pre-line rounded-2xl px-3.5 py-2 leading-relaxed ${
                       m.from === 'user'
-                        ? 'ml-auto max-w-[85%] bg-emerald-700 text-white'
-                        : 'mr-auto max-w-[88%] bg-emerald-50 text-emerald-950 dark:bg-emerald-950/70 dark:text-emerald-50'
+                        ? 'ml-auto max-w-[82%] rounded-br-sm bg-emerald-800 text-white dark:bg-emerald-600'
+                        : 'mr-auto max-w-[86%] rounded-bl-sm bg-emerald-50/80 text-emerald-950 dark:bg-emerald-950/60 dark:text-emerald-50'
                     }`}
                   >
                     {m.text}
@@ -178,7 +181,7 @@ export default function WebChatWidget({ propertyName = 'Kambelleh' }) {
                       {m.actions.map((act, i) => (
                         <span
                           key={i}
-                          className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200"
+                          className="inline-flex items-center gap-1 rounded-full bg-emerald-100/80 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200"
                         >
                           <CheckCircle2 className="h-2.5 w-2.5" />
                           {act}
@@ -192,29 +195,30 @@ export default function WebChatWidget({ propertyName = 'Kambelleh' }) {
             <div ref={endRef} />
           </div>
 
-          {/* Input */}
-          <form onSubmit={handleSubmit} className="space-y-2 border-t border-emerald-900/10 p-3 dark:border-emerald-500/20">
+          {/* Minimalist Input */}
+          <form onSubmit={handleSubmit} className="space-y-2 border-t border-emerald-950/10 p-3 dark:border-emerald-500/15">
             {!isStaffAgent && (
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Tu nombre (opcional)"
-                className="km-input py-1.5 text-xs"
+                className="w-full rounded-xl border border-emerald-950/10 bg-emerald-50/40 px-3 py-1.5 text-xs outline-none focus:border-emerald-600 dark:border-emerald-500/20 dark:bg-emerald-950/40"
               />
             )}
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2">
               <input
                 type="text"
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                placeholder={isStaffAgent ? 'Ordena al agente (ej. Cambia check-in a 15:00)...' : 'Escribe tu consulta...'}
-                className="km-input flex-1 py-1.5 text-xs"
+                placeholder={isStaffAgent ? 'Escribe una orden para Coco...' : 'Escribe un mensaje...'}
+                className="flex-1 rounded-full border border-emerald-950/10 bg-emerald-50/40 px-3.5 py-2 text-xs outline-none focus:border-emerald-600 dark:border-emerald-500/20 dark:bg-emerald-950/40"
               />
               <button
                 type="submit"
                 disabled={!message.trim() || sending}
-                className="km-btn-primary px-3 py-1.5 text-xs"
+                aria-label="Enviar"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-800 text-white transition-transform hover:scale-105 disabled:opacity-40 dark:bg-emerald-600"
               >
                 {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
               </button>
@@ -225,11 +229,11 @@ export default function WebChatWidget({ propertyName = 'Kambelleh' }) {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          aria-label={isStaffAgent ? 'Abrir Agente IA' : 'Abrir chat web'}
-          className="km-btn-primary h-12 w-12 rounded-full p-0 shadow-xl"
-          title={isStaffAgent ? 'Agente IA con poderes' : 'Chat'}
+          aria-label={isStaffAgent ? 'Abrir Agente Coco IA' : 'Abrir chat'}
+          title={isStaffAgent ? 'Coco · Agente con poderes' : 'Chat'}
+          className="group inline-flex h-14 w-14 items-center justify-center rounded-full border border-emerald-900/15 bg-white/95 shadow-[0_12px_30px_-8px_rgba(2,44,34,0.35)] backdrop-blur-md transition-transform hover:scale-105 active:scale-95 dark:border-emerald-500/30 dark:bg-[#064e3b]"
         >
-          {isStaffAgent ? <Bot className="h-5 w-5" /> : <MessageSquare className="h-5 w-5" />}
+          <CoconutBotLogo className="h-10 w-10 transition-transform group-hover:rotate-6" />
         </button>
       )}
     </div>

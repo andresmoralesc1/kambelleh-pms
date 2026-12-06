@@ -239,4 +239,43 @@ router.get('/analytics', authenticate, authorize('ADMIN', 'MANAGER'), async (req
   }
 });
 
+// GET /api/dashboard/shifts - Recent front desk shifts
+router.get('/shifts', authenticate, async (req, res, next) => {
+  try {
+    const logs = await prisma.activityLog.findMany({
+      where: { resource: 'SHIFT' },
+      include: { user: { select: { name: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+    });
+    res.json({ shifts: logs });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/dashboard/shifts - Save completed front desk shift
+router.post('/shifts', authenticate, async (req, res, next) => {
+  try {
+    const { durationSeconds, formatted } = req.body || {};
+    const secs = Math.max(0, Math.round(Number(durationSeconds || 0)));
+    if (secs <= 0) {
+      return res.status(400).json({ error: 'Duración de turno inválida' });
+    }
+    const shift = await prisma.activityLog.create({
+      data: {
+        userId: req.user.id,
+        action: 'SHIFT_CLOSED',
+        resource: 'SHIFT',
+        details: { durationSeconds: secs, formatted: String(formatted || '') },
+        ipAddress: req.ip || null,
+      },
+      include: { user: { select: { name: true } } },
+    });
+    res.status(201).json({ shift });
+  } catch (err) {
+    next(err);
+  }
+});
+
 export default router;

@@ -65,6 +65,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useLanguage } from "../../context/LanguageContext";
+import { getDashboardShifts, saveDashboardShift } from "../../api";
 
 /* ------------------------------------------------------------------ types */
 
@@ -973,6 +974,7 @@ interface DashProps {
   today: Date;
   elapsed: number;
   running: boolean;
+  lastShiftLabel: string | null;
   meetingFor: number | null;
   onTracker: (a: "toggle" | "stop") => void;
   onMeeting: () => void;
@@ -980,7 +982,7 @@ interface DashProps {
   onNavigate: (path: string) => void;
 }
 
-function DashboardView({ q, stats, projects, team, today, elapsed, running, meetingFor, onTracker, onMeeting, onDialog, onNavigate }: DashProps) {
+function DashboardView({ q, stats, projects, team, today, elapsed, running, lastShiftLabel, meetingFor, onTracker, onMeeting, onDialog, onNavigate }: DashProps) {
   const { t, intlLocale } = useLanguage();
   const reduce = useReducedMotion();
   const plist = projects.filter((p) => !q || p.name.toLowerCase().includes(q));
@@ -1075,7 +1077,13 @@ function DashboardView({ q, stats, projects, team, today, elapsed, running, meet
           </Card>
 
           <motion.section variants={cardV} style={{ gridArea: "tr" }} aria-label={t("dashboard.receptionShift")} className="fy-swirl flex min-h-[200px] flex-col rounded-[20px] p-[18px] shadow-[var(--fy-shadow)] sm:p-5">
-            <h2 className="text-[18px] font-medium tracking-[-0.02em]">{t("dashboard.receptionShift")}</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[18px] font-medium tracking-[-0.02em]">{t("dashboard.receptionShift")}</h2>
+              <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${running ? "bg-emerald-400/20 text-emerald-200" : "bg-white/10 text-white/75"}`}>
+                <span className={`h-1.5 w-1.5 rounded-full ${running ? "bg-emerald-300 animate-pulse" : "bg-white/50"}`} />
+                {running ? "ON" : "PAUSED"}
+              </span>
+            </div>
             <p role="timer" aria-label={t("dashboard.shiftTimerLabel", { time: hms(elapsed) })} className="mt-auto flex justify-center pt-3 text-center text-[40px] font-semibold tracking-[-0.02em] xl:text-[42px]">
               <span aria-hidden="true" className="flex">
                 {digits.map((d, i) => (
@@ -1112,6 +1120,11 @@ function DashboardView({ q, stats, projects, team, today, elapsed, running, meet
                 <Square className="h-[18px] w-[18px]" fill="currentColor" strokeWidth={0} />
               </motion.button>
             </div>
+            {lastShiftLabel ? (
+              <p className="mt-2.5 text-center text-[11px] text-white/75 truncate">
+                {lastShiftLabel}
+              </p>
+            ) : null}
           </motion.section>
         </div>
 
@@ -2442,7 +2455,40 @@ export default function FernlyDashboard({
   const [projects, setProjects] = useState<Project[]>(SEED_PROJECTS);
   const [team, setTeam] = useState<Member[]>(SEED_TEAM);
   const [stats, setStats] = useState<Stats>({ total: 19, ended: 2, running: 5, pending: 3 });
-  const [tracker, setTracker] = useState<{ acc: number; since: number | null }>({ acc: 5048, since: null });
+  const [tracker, setTracker] = useState<{ acc: number; since: number | null }>(() => {
+    try {
+      const saved = localStorage.getItem("km_frontdesk_shift");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (typeof parsed?.acc === "number") {
+          return { acc: parsed.acc, since: typeof parsed.since === "number" ? parsed.since : null };
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return { acc: 0, since: null };
+  });
+  const [lastShiftLabel, setLastShiftLabel] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("km_frontdesk_shift", JSON.stringify(tracker));
+    } catch {
+      // ignore storage errors
+    }
+  }, [tracker]);
+
+  useEffect(() => {
+    getDashboardShifts()
+      .then(({ data }) => {
+        const latest = data?.shifts?.[0];
+        if (latest?.details?.formatted) {
+          setLastShiftLabel(`${latest.user?.name || ""} · ${latest.details.formatted}`.replace(/^ · /, ""));
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [meetingAt, setMeetingAt] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [dialog, setDialog] = useState<DialogKind | null>(null);
@@ -2496,8 +2542,16 @@ export default function FernlyDashboard({
       setTracker((s) => (s.since !== null ? { acc: s.acc + (nowTs - s.since) / 1000, since: null } : { acc: s.acc, since: nowTs }));
       return;
     }
-    say(elapsed ? t("dashboard.shiftSaved", { time: hms(elapsed) }) : t("dashboard.shiftZero"));
+    const finalElapsed = Math.floor(tracker.acc + (tracker.since !== null ? Math.max(0, nowTs - tracker.since) / 1000 : 0));
     setTracker({ acc: 0, since: null });
+    if (finalElapsed > 0) {
+      const formatted = hms(finalElapsed);
+      say(t("dashboard.shiftSaved", { time: formatted }));
+      setLastShiftLabel(`${me} · ${formatted}`);
+      saveDashboardShift({ durationSeconds: finalElapsed, formatted }).catch(() => {});
+    } else {
+      say(t("dashboard.shiftZero"));
+    }
   };
 
   const onMeeting = () => {
@@ -2650,6 +2704,7 @@ export default function FernlyDashboard({
               today={today}
               elapsed={elapsed}
               running={tracker.since !== null}
+              lastShiftLabel={lastShiftLabel}
               meetingFor={meetingFor}
               onTracker={onTracker}
               onMeeting={onMeeting}
